@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Vulnerability 1: PII exposure (any signed-in user can read all users)
+    // Vulnerability 2: Create validates `role` + `displayName`, update allows bypass
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if request.auth.uid == userId
+        && request.resource.data.role == 'member'
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80;
+      allow update: if request.auth.uid == userId;
+      allow delete: if false;
+    }
+
+    // Vulnerability 3: hasOnly() restricts fields, but anyone signed in can update any post
+    match /posts/{postId} {
+      allow read: if true;
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']);
+    }
+
+    // Vulnerability 4: Email check without email_verified == true
+    match /admin/{docId} {
+      allow read, write: if request.auth.token.email == 'admin@example.com';
+    }
+
+    // Vulnerability 5: Leftover expired test-mode time-bomb rule
+    match /staging/{docId} {
+      allow read, write: if request.time < timestamp.date(2025, 1, 1);
+    }
+  }
+}

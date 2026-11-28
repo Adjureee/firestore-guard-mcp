@@ -1,0 +1,56 @@
+{
+  "name": "firestore-guard-mcp",
+  "version": "1.0.0",
+  "description": "Zero-bloat TypeScript CLI static analyzer and MCP server for auditing firestore.rules and firestore.indexes.json",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Adjureee/firestore-guard-mcp.git"
+  },
+  "homepage": "https://github.com/Adjureee/firestore-guard-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Adjureee/firestore-guard-mcp/issues"
+  },
+  "type": "module",
+  "bin": {
+    "firestore-guard-mcp": "./dist/cli/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "firestore",
+    "firebase",
+    "security-rules",
+    "static-analysis",
+    "mcp",
+    "model-context-protocol",
+    "cli"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
