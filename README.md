@@ -4,6 +4,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![MCP](https://img.shields.io/badge/MCP-Compatible-8A2BE2)](https://modelcontextprotocol.io/)
+[![M8ven Score](https://m8ven.ai/badge/mcp/adjureee/firestore-guard-mcp)](https://m8ven.ai/mcp/adjureee/firestore-guard-mcp?s=readme)
 
 **Zero-bloat static security analyzer and Model Context Protocol (MCP) server for `firestore.rules` and `firestore.indexes.json`.**
 
