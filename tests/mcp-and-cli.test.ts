@@ -39,6 +39,14 @@ describe('MCP server tools', () => {
       expect(toolNames).toContain('audit_firestore_rules');
       expect(toolNames).toContain('audit_firestore_indexes');
       expect(toolNames).toContain('audit_firestore_project');
+      for (const tool of tools) {
+        expect(tool.annotations).toEqual({
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        });
+      }
 
       const rulesRes = await client.callTool({
         name: 'audit_firestore_rules',

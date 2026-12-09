@@ -10,18 +10,29 @@ import { auditFirestoreRules } from '../analyzers/rules-analyzer.js';
 export const SERVER_NAME = 'firestore-guard-mcp';
 export const SERVER_VERSION = '1.0.0';
 
+const AUDIT_TOOL_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: SERVER_NAME,
     version: SERVER_VERSION,
   });
 
-  server.tool(
+  server.registerTool(
     'audit_firestore_rules',
-    'Audit Firestore security rules for vulnerabilities and anti-patterns.',
     {
-      rulesContent: z.string().optional().describe('Raw contents of firestore.rules'),
-      filePath: z.string().optional().describe('Path to firestore.rules file'),
+      title: 'Audit Firestore Rules',
+      description: 'Audit Firestore security rules for vulnerabilities and anti-patterns.',
+      inputSchema: {
+        rulesContent: z.string().optional().describe('Raw contents of firestore.rules'),
+        filePath: z.string().optional().describe('Path to firestore.rules file'),
+      },
+      annotations: AUDIT_TOOL_ANNOTATIONS,
     },
     async ({ rulesContent, filePath }) => {
       try {
@@ -63,12 +74,17 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.tool(
+  server.registerTool(
     'audit_firestore_indexes',
-    'Audit firestore.indexes.json for schema errors, duplicate/redundant indexes, and write amplification.',
     {
-      indexesContent: z.string().optional().describe('Raw JSON contents of firestore.indexes.json'),
-      filePath: z.string().optional().describe('Path to firestore.indexes.json file'),
+      title: 'Audit Firestore Indexes',
+      description:
+        'Audit firestore.indexes.json for schema errors, duplicate/redundant indexes, and write amplification.',
+      inputSchema: {
+        indexesContent: z.string().optional().describe('Raw JSON contents of firestore.indexes.json'),
+        filePath: z.string().optional().describe('Path to firestore.indexes.json file'),
+      },
+      annotations: AUDIT_TOOL_ANNOTATIONS,
     },
     async ({ indexesContent, filePath }) => {
       try {
@@ -110,19 +126,24 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.tool(
+  server.registerTool(
     'audit_firestore_project',
-    'Auto-discover and audit firestore.rules and firestore.indexes.json in a Firebase project directory.',
     {
-      projectDir: z
-        .string()
-        .optional()
-        .describe('Project root directory (defaults to current working directory)'),
-      rulesPath: z.string().optional().describe('Optional explicit path to firestore.rules'),
-      indexesPath: z
-        .string()
-        .optional()
-        .describe('Optional explicit path to firestore.indexes.json'),
+      title: 'Audit Firestore Project',
+      description:
+        'Auto-discover and audit firestore.rules and firestore.indexes.json in a Firebase project directory.',
+      inputSchema: {
+        projectDir: z
+          .string()
+          .optional()
+          .describe('Project root directory (defaults to current working directory)'),
+        rulesPath: z.string().optional().describe('Optional explicit path to firestore.rules'),
+        indexesPath: z
+          .string()
+          .optional()
+          .describe('Optional explicit path to firestore.indexes.json'),
+      },
+      annotations: AUDIT_TOOL_ANNOTATIONS,
     },
     async ({ projectDir, rulesPath, indexesPath }) => {
       try {
