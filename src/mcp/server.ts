@@ -10,6 +10,10 @@ import { auditFirestoreRules } from '../analyzers/rules-analyzer.js';
 export const SERVER_NAME = 'firestore-guard-mcp';
 export const SERVER_VERSION = '1.0.0';
 
+const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
+const DEFAULT_RATE_LIMIT_MAX_CALLS = 60;
+const DEFAULT_MAX_CONTENT_BYTES = 1_048_576; // 1 MiB
+
 const AUDIT_TOOL_ANNOTATIONS = {
   readOnlyHint: true,
   destructiveHint: false,
@@ -17,7 +21,40 @@ const AUDIT_TOOL_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
-export function createMcpServer(): McpServer {
+export interface McpServerOptions {
+  maxCallsPerWindow?: number;
+  rateLimitWindowMs?: number;
+  maxContentBytes?: number;
+}
+
+function createRateLimiter(maxCalls: number, windowMs: number): () => boolean {
+  const timestamps: number[] = [];
+  return () => {
+    const now = Date.now();
+    while (timestamps.length > 0 && now - timestamps[0]! >= windowMs) {
+      timestamps.shift();
+    }
+    if (timestamps.length >= maxCalls) {
+      return false;
+    }
+    timestamps.push(now);
+    return true;
+  };
+}
+
+function errorResponse(text: string) {
+  return {
+    content: [{ type: 'text' as const, text }],
+    isError: true,
+  };
+}
+
+export function createMcpServer(options: McpServerOptions = {}): McpServer {
+  const maxCalls = options.maxCallsPerWindow ?? DEFAULT_RATE_LIMIT_MAX_CALLS;
+  const windowMs = options.rateLimitWindowMs ?? DEFAULT_RATE_LIMIT_WINDOW_MS;
+  const maxContentBytes = options.maxContentBytes ?? DEFAULT_MAX_CONTENT_BYTES;
+  const allowCall = createRateLimiter(maxCalls, windowMs);
+
   const server = new McpServer({
     name: SERVER_NAME,
     version: SERVER_VERSION,
@@ -35,24 +72,26 @@ export function createMcpServer(): McpServer {
       annotations: AUDIT_TOOL_ANNOTATIONS,
     },
     async ({ rulesContent, filePath }) => {
+      if (!allowCall()) {
+        return errorResponse(
+          `Rate limit exceeded: max ${maxCalls} tool calls per ${Math.round(windowMs / 1000)}s.`,
+        );
+      }
+
       try {
         let content = rulesContent;
         let resolvedPath: string | undefined;
 
         if (content === undefined) {
           if (!filePath) {
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: 'Provide either `rulesContent` or `filePath`.',
-                },
-              ],
-              isError: true,
-            };
+            return errorResponse('Provide either `rulesContent` or `filePath`.');
           }
           resolvedPath = resolve(filePath);
           content = readFileSync(resolvedPath, 'utf8');
+        }
+
+        if (Buffer.byteLength(content, 'utf8') > maxContentBytes) {
+          return errorResponse(`Input exceeds maximum allowed size (${maxContentBytes} bytes).`);
         }
 
         const report = auditFirestoreRules(content, resolvedPath ?? filePath);
@@ -66,10 +105,7 @@ export function createMcpServer(): McpServer {
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        return {
-          content: [{ type: 'text', text: `Failed to audit Firestore rules: ${message}` }],
-          isError: true,
-        };
+        return errorResponse(`Failed to audit Firestore rules: ${message}`);
       }
     },
   );
@@ -87,24 +123,26 @@ export function createMcpServer(): McpServer {
       annotations: AUDIT_TOOL_ANNOTATIONS,
     },
     async ({ indexesContent, filePath }) => {
+      if (!allowCall()) {
+        return errorResponse(
+          `Rate limit exceeded: max ${maxCalls} tool calls per ${Math.round(windowMs / 1000)}s.`,
+        );
+      }
+
       try {
         let content = indexesContent;
         let resolvedPath: string | undefined;
 
         if (content === undefined) {
           if (!filePath) {
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: 'Provide either `indexesContent` or `filePath`.',
-                },
-              ],
-              isError: true,
-            };
+            return errorResponse('Provide either `indexesContent` or `filePath`.');
           }
           resolvedPath = resolve(filePath);
           content = readFileSync(resolvedPath, 'utf8');
+        }
+
+        if (Buffer.byteLength(content, 'utf8') > maxContentBytes) {
+          return errorResponse(`Input exceeds maximum allowed size (${maxContentBytes} bytes).`);
         }
 
         const report = auditFirestoreIndexes(content, resolvedPath ?? filePath);
@@ -118,10 +156,7 @@ export function createMcpServer(): McpServer {
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        return {
-          content: [{ type: 'text', text: `Failed to audit Firestore indexes: ${message}` }],
-          isError: true,
-        };
+        return errorResponse(`Failed to audit Firestore indexes: ${message}`);
       }
     },
   );
@@ -146,18 +181,18 @@ export function createMcpServer(): McpServer {
       annotations: AUDIT_TOOL_ANNOTATIONS,
     },
     async ({ projectDir, rulesPath, indexesPath }) => {
+      if (!allowCall()) {
+        return errorResponse(
+          `Rate limit exceeded: max ${maxCalls} tool calls per ${Math.round(windowMs / 1000)}s.`,
+        );
+      }
+
       try {
         const report = auditFirestoreProject({ projectDir, rulesPath, indexesPath });
         if (!report.rulesFile && !report.indexesFile) {
-          return {
-            content: [
-              {
-                type: 'text',
-                text: `No firestore.rules or firestore.indexes.json found in ${report.projectDir}.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResponse(
+            `No firestore.rules or firestore.indexes.json found in ${report.projectDir}.`,
+          );
         }
         return {
           content: [
@@ -169,10 +204,7 @@ export function createMcpServer(): McpServer {
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        return {
-          content: [{ type: 'text', text: `Failed to audit Firestore project: ${message}` }],
-          isError: true,
-        };
+        return errorResponse(`Failed to audit Firestore project: ${message}`);
       }
     },
   );

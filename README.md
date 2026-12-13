@@ -222,6 +222,10 @@ npm test            # Vitest unit, CLI, and MCP InMemoryTransport tests
 npm run build       # Bundle ESM library, .d.ts types, and CLI via tsup
 ```
 
+## Privacy Policy
+
+`firestore-guard-mcp` runs 100% locally and offline—zero telemetry, zero network calls, and zero data collection. See [PRIVACY.md](./PRIVACY.md) for full details.
+
 ## License
 
 [MIT](./LICENSE)

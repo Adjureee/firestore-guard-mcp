@@ -113,6 +113,40 @@ service cloud.firestore {
       await Promise.all([client.close(), server.close()]);
     }
   });
+
+  it('enforces per-session rate limiting and maxContentBytes guard', async () => {
+    const server = createMcpServer({ maxCallsPerWindow: 2, maxContentBytes: 128 });
+    const client = new Client({ name: 'rate-limit-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    try {
+      const first = await client.callTool({
+        name: 'audit_firestore_rules',
+        arguments: { rulesContent: "rules_version = '2';" },
+      });
+      expect(first.isError).toBeFalsy();
+
+      const oversized = await client.callTool({
+        name: 'audit_firestore_rules',
+        arguments: { rulesContent: 'a'.repeat(256) },
+      });
+      expect(oversized.isError).toBe(true);
+      expect((oversized.content as Array<{ text: string }>)[0]!.text).toContain(
+        'exceeds maximum allowed size',
+      );
+
+      const third = await client.callTool({
+        name: 'audit_firestore_rules',
+        arguments: { rulesContent: "rules_version = '2';" },
+      });
+      expect(third.isError).toBe(true);
+      expect((third.content as Array<{ text: string }>)[0]!.text).toContain('Rate limit exceeded');
+    } finally {
+      await Promise.all([client.close(), server.close()]);
+    }
+  });
 });
 
 describe('CLI', () => {
