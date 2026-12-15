@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — firestore-guard-mcp</title>
+  <meta name="description" content="Privacy policy for firestore-guard-mcp: 100% local, offline static analyzer and MCP server with zero telemetry, zero network calls, and zero data collection.">
+  <link rel="canonical" href="https://firestore-guard-mcp.pages.dev/privacy/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="firestore-guard-mcp">
+  <meta property="og:title" content="Privacy Policy — firestore-guard-mcp">
+  <meta property="og:description" content="firestore-guard-mcp is a 100% local, offline static analyzer and MCP server. We do not collect, store, transmit, or sell any personal data, telemetry, or source files.">
+  <meta property="og:url" content="https://firestore-guard-mcp.pages.dev/privacy/">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="firestore-guard-mcp home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>firestore-guard-mcp</span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="/#features">Features</a>
+        <a href="/#quickstart">Quick start</a>
+        <a href="/#mcp">MCP</a>
+        <a href="/#coverage">Coverage</a>
+        <a href="/privacy/">Privacy</a>
+        <a class="button button-small" href="https://github.com/Adjureee/firestore-guard-mcp">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="doc">
+      <div class="container">
+        <article class="card">
+          <p class="eyebrow">Canonical URL: https://firestore-guard-mcp.pages.dev/privacy/</p>
+          <h1>Privacy Policy</h1>
+          <p><strong>Effective Date:</strong> December 13, 2026<br>
+             <strong>Project:</strong> firestore-guard-mcp (<a href="https://firestore-guard-mcp.pages.dev/">https://firestore-guard-mcp.pages.dev/</a>) · <a href="https://github.com/Adjureee/firestore-guard-mcp">Source on GitHub</a></p>
+
+          <h2>Summary</h2>
+          <p><strong>firestore-guard-mcp</strong> is a 100% local, offline static analyzer and Model Context Protocol (MCP) server for <code>firestore.rules</code> and <code>firestore.indexes.json</code>. We do <strong>not</strong> collect, store, transmit, or sell any personal data, telemetry, or source files.</p>
+
+          <h2>Data We Process Locally</h2>
+          <p>When you invoke the CLI or MCP tools (<code>audit_firestore_rules</code>, <code>audit_firestore_indexes</code>, <code>audit_firestore_project</code>), the tool processes only:</p>
+          <ul>
+            <li>Raw rules or index content passed directly in tool arguments, or</li>
+            <li>Local files (<code>firestore.rules</code>, <code>firestore.indexes.json</code>, <code>firebase.json</code>) at the <code>filePath</code> or <code>projectDir</code> you explicitly specify.</li>
+          </ul>
+          <p>All parsing and analysis occur strictly in-memory on your local machine. Results are returned directly to your terminal or MCP host over <code>stdio</code> and are never persisted or sent elsewhere by <code>firestore-guard-mcp</code>.</p>
+
+          <h2>Network &amp; Third-Party Sharing</h2>
+          <ul>
+            <li><strong>Zero outbound network requests:</strong> <code>firestore-guard-mcp</code> makes no HTTP/HTTPS calls and uses no remote APIs.</li>
+            <li><strong>Zero telemetry or analytics:</strong> No usage metrics, crash reports, IP addresses, or identifiers are collected.</li>
+            <li><strong>Zero third-party sharing:</strong> No data is shared with any third party.</li>
+          </ul>
+
+          <h2>Contact</h2>
+          <p>If you have questions or security concerns, please open an issue at:<br>
+             <a href="https://github.com/Adjureee/firestore-guard-mcp/issues">https://github.com/Adjureee/firestore-guard-mcp/issues</a></p>
+
+          <p class="muted">This page mirrors <a href="https://github.com/Adjureee/firestore-guard-mcp/blob/main/PRIVACY.md">PRIVACY.md</a> from the source repository.</p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <p><strong>firestore-guard-mcp</strong> — zero-bloat Firestore rules &amp; indexes analyzer and MCP server.</p>
+        <p class="muted">© 2026 firestore-guard-mcp contributors. Open source under the MIT License.</p>
+      </div>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Adjureee/firestore-guard-mcp">GitHub</a>
+        <a href="https://www.npmjs.com/package/firestore-guard-mcp">npm</a>
+        <a href="https://github.com/Adjureee/firestore-guard-mcp/issues">Issues</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/Adjureee/firestore-guard-mcp/blob/main/LICENSE">License</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

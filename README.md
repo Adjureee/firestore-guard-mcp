@@ -5,6 +5,9 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![MCP](https://img.shields.io/badge/MCP-Compatible-8A2BE2)](https://modelcontextprotocol.io/)
 [![M8ven Score](https://m8ven.ai/badge/mcp/adjureee/firestore-guard-mcp)](https://m8ven.ai/mcp/adjureee/firestore-guard-mcp?s=readme)
+[![Website](https://img.shields.io/badge/Website-firestore--guard--mcp.pages.dev-f97316)](https://firestore-guard-mcp.pages.dev/)
+
+**Website:** https://firestore-guard-mcp.pages.dev/ · **Source:** https://github.com/Adjureee/firestore-guard-mcp
 
 **Zero-bloat static security analyzer and Model Context Protocol (MCP) server for `firestore.rules` and `firestore.indexes.json`.**
 
@@ -224,7 +227,7 @@ npm run build       # Bundle ESM library, .d.ts types, and CLI via tsup
 
 ## Privacy Policy
 
-`firestore-guard-mcp` runs 100% locally and offline—zero telemetry, zero network calls, and zero data collection. See [PRIVACY.md](./PRIVACY.md) for full details.
+`firestore-guard-mcp` runs 100% locally and offline—zero telemetry, zero network calls, and zero data collection. See [PRIVACY.md](./PRIVACY.md) (also published at https://firestore-guard-mcp.pages.dev/privacy/) for full details.
 
 ## License
 

@@ -1,7 +1,8 @@
 # Privacy Policy
 
 **Effective Date:** December 13, 2026  
-**Project:** `firestore-guard-mcp` (`https://github.com/Adjureee/firestore-guard-mcp`)
+**Project:** `firestore-guard-mcp` (`https://firestore-guard-mcp.pages.dev/`) · [Source on GitHub](https://github.com/Adjureee/firestore-guard-mcp)  
+**Canonical URL:** https://firestore-guard-mcp.pages.dev/privacy/
 
 ## Summary
 

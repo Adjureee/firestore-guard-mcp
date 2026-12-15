@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="firestore-guard-mcp">
+  <rect width="64" height="64" rx="14" fill="#0a0f1c"/>
+  <path d="M32 8l18 6.2v14.6c0 12.4-7.6 21.5-18 27.2C21.6 50.3 14 41.2 14 28.8V14.2L32 8z" fill="#f97316"/>
+  <path d="M23.5 32.2l5.7 5.7 11.8-12.6" fill="none" stroke="#0a0f1c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
