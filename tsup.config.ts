@@ -20,4 +20,15 @@ export default defineConfig([
       js: '#!/usr/bin/env node',
     },
   },
+  {
+    entry: { 'guard-browser': 'src/browser.ts' },
+    outDir: 'site',
+    format: ['esm'],
+    dts: false,
+    clean: false,
+    minify: true,
+    target: 'es2022',
+    platform: 'browser',
+    sourcemap: false,
+  },
 ]);

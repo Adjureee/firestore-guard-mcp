@@ -1,6 +1,0 @@
-name = "firestore-guard-mcp"
-compatibility_date = "2026-12-15"
-
-[assets]
-directory = "./site"
-not_found_handling = "404-page"

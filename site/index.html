@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>firestore-guard-mcp — Offline Firestore security rules &amp; indexes analyzer + MCP server</title>
-  <meta name="description" content="Zero-bloat TypeScript CLI static analyzer and Model Context Protocol (MCP) server for auditing firestore.rules and firestore.indexes.json. Offline, fast, and CI-ready.">
-  <link rel="canonical" href="https://firestore-guard-mcp.pages.dev/">
+  <title>firestore-guard-mcp — Offline Firestore Security &amp; Indexes Analyzer + MCP Server</title>
+  <meta name="description" content="Zero-bloat TypeScript CLI static analyzer and Model Context Protocol (MCP) server for auditing firestore.rules and firestore.indexes.json. Try the live browser playground.">
+  <link rel="canonical" href="https://firestore-guard-mcp.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="firestore-guard-mcp">
-  <meta property="og:title" content="firestore-guard-mcp — Offline Firestore security rules &amp; indexes analyzer + MCP server">
+  <meta property="og:title" content="firestore-guard-mcp — Offline Firestore Security &amp; Indexes Analyzer + MCP Server">
   <meta property="og:description" content="Catch privilege escalations, validation bypasses, PII exposure, and redundant composite indexes in milliseconds — offline, with zero Firebase Emulator setup.">
-  <meta property="og:url" content="https://firestore-guard-mcp.pages.dev/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:url" content="https://firestore-guard-mcp.vercel.app/">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -22,12 +25,17 @@
         <img src="/favicon.svg" alt="" width="28" height="28">
         <span>firestore-guard-mcp</span>
       </a>
-      <nav aria-label="Primary">
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#playground">Playground</a>
         <a href="#features">Features</a>
         <a href="#quickstart">Quick start</a>
         <a href="#mcp">MCP</a>
-        <a href="#coverage">Coverage</a>
-        <a href="/privacy/">Privacy</a>
+        <a href="#coverage">Rules</a>
+        <a href="/privacy">Privacy</a>
+        <a class="m8ven-pill" href="https://m8ven.ai/mcp/adjureee/firestore-guard-mcp?s=site" target="_blank" rel="noopener">
+          <span class="m8ven-dot" aria-hidden="true"></span>
+          M8ven Grade B
+        </a>
         <a class="button button-small" href="https://github.com/Adjureee/firestore-guard-mcp">GitHub</a>
       </nav>
     </div>
@@ -35,84 +43,146 @@
 
   <main>
     <section class="hero">
-      <div class="container">
-        <p class="eyebrow">TypeScript CLI · MCP server · MIT licensed</p>
-        <h1>Audit <code>firestore.rules</code> and <code>firestore.indexes.json</code> before they reach production.</h1>
-        <p class="lead">
-          <strong>firestore-guard-mcp</strong> is a zero-bloat static security analyzer and Model Context Protocol (MCP) server.
-          Catch privilege escalations, create/update validation bypasses, PII exposure, and redundant composite indexes in milliseconds —
-          offline, with zero Firebase Emulator setup, in your terminal, CI pipeline, or AI coding assistant.
-        </p>
-        <div class="hero-actions">
-          <a class="button" href="https://github.com/Adjureee/firestore-guard-mcp">View on GitHub</a>
-          <a class="button button-ghost" href="#quickstart">Quick start</a>
-          <a class="button button-ghost" href="https://www.npmjs.com/package/firestore-guard-mcp">npm package</a>
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow">TypeScript CLI · MCP Server · MIT Licensed</p>
+          <h1>Audit <span class="gradient-text">firestore.rules</span> before they leak production.</h1>
+          <p class="lead">
+            Zero-bloat static security analyzer and Model Context Protocol (MCP) server for Cloud Firestore.
+            Catch privilege escalations, create/update bypasses, PII exposure, and redundant indexes in milliseconds—100% offline.
+          </p>
+
+          <div class="cmd-pill">
+            <code>npx -y firestore-guard-mcp serve</code>
+            <button class="copy-btn" type="button" data-copy="npx -y firestore-guard-mcp serve">Copy</button>
+          </div>
+
+          <div class="hero-actions">
+            <a class="button" href="#playground">Try Live Playground</a>
+            <a class="button button-ghost" href="https://github.com/Adjureee/firestore-guard-mcp">View on GitHub</a>
+            <a class="button button-ghost" href="https://www.npmjs.com/package/firestore-guard-mcp">npm</a>
+          </div>
+
+          <div class="trust-strip">
+            <span><strong>0</strong> network calls</span>
+            <span><strong>23</strong> security &amp; index rules</span>
+            <span><strong>2</strong> runtime deps</span>
+            <span><strong>100/100</strong> mcp-bench Grade A</span>
+          </div>
         </div>
-        <ul class="pills" aria-label="Highlights">
-          <li>Instant offline analysis</li>
-          <li>Helper function expansion</li>
-          <li>Native MCP over stdio</li>
-          <li>CI-ready exit codes</li>
-          <li>Only 2 runtime dependencies</li>
-        </ul>
+
+        <div class="hero-terminal" aria-label="Sample CLI audit output">
+          <div class="terminal-bar">
+            <div class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <span>firestore-guard-mcp audit . --fail-on high</span>
+          </div>
+          <pre><code><span class="t-dim">$ firestore-guard-mcp audit ./saas-app --fail-on high</span>
+Score: <span class="t-crit">34/100 (Grade F)</span> | Total: 3
+
+<span class="t-crit">[CRITICAL] FS-RULE-001</span>: Unrestricted public access (line 22)
+  Code: allow read: if true;
+  Fix:  Require auth, ownership, or role checks.
+
+<span class="t-high">[HIGH] FS-RULE-006</span>: Create vs. update validation bypass (line 16)
+  Code: allow update: if request.auth.uid == userId;
+  Fix:  Lock immutable fields with diff().affectedKeys().
+
+<span class="t-med">[MEDIUM] FS-IDX-004</span>: Redundant prefix composite index
+  Fix:  Remove orders[0]; covered by orders[1].</code></pre>
+        </div>
       </div>
     </section>
 
-    <section class="sample" aria-labelledby="sample-title">
+    <section id="playground" class="section section-alt">
       <div class="container">
         <div class="section-heading">
-          <h2 id="sample-title">What it looks like</h2>
-          <p>Deterministic <code>0–100</code> security score, <code>A–F</code> grade, and actionable fixes.</p>
+          <span class="kicker">Interactive Sandbox</span>
+          <h2>Live In-Browser Security Playground</h2>
+          <p>Powered directly by the real <code>firestore-guard-mcp</code> TypeScript analyzer compiled for the browser. Your rules never leave your device.</p>
         </div>
-        <pre class="terminal"><code>firestore-guard-mcp Audit — Project (/app/my-firebase-project)
-Score: 34/100 (Grade F) | Total: 5 (critical: 1, high: 2, medium: 2, low: 0, info: 0)
 
-[CRITICAL] FS-RULE-001: Unrestricted public access (line 22, match /databases/{database}/documents/posts/{postId})
-  Issue: Rule allows read unconditionally (if true) on /databases/{database}/documents/posts/{postId}.
-  Code:  allow read: if true;
-  Fix:   Restrict access with explicit authentication, ownership, or role checks instead of allowing unconditional access.
+        <div class="playground-shell">
+          <div class="playground-toolbar">
+            <div class="seg-group" role="tablist" aria-label="Audit target">
+              <button class="seg-btn active" type="button" data-mode="rules" role="tab" aria-selected="true">firestore.rules</button>
+              <button class="seg-btn" type="button" data-mode="indexes" role="tab" aria-selected="false">firestore.indexes.json</button>
+            </div>
 
-[HIGH] FS-RULE-006: Create vs. update validation bypass (line 16, match /databases/{database}/documents/users/{userId})
-  Issue: On /databases/{database}/documents/users/{userId}, `create` validates incoming document fields, but `update` omits validation/diff checks.
-  Code:  allow update: if request.auth.uid == userId;
-  Fix:   Enforce the same schema/type/size checks on `update` and lock immutable fields using `request.resource.data.diff(resource.data).affectedKeys()`.
+            <div class="preset-group">
+              <span class="preset-label">Presets:</span>
+              <button class="preset-btn active" type="button" data-preset="vulnerable-rules">Vulnerable SaaS</button>
+              <button class="preset-btn" type="button" data-preset="hardened-rules">Hardened (Grade A)</button>
+              <button class="preset-btn" type="button" data-preset="redundant-indexes">Redundant Indexes</button>
+            </div>
+          </div>
 
-[MEDIUM] FS-IDX-004: Redundant prefix composite index (match orders)
-  Issue: indexes[0] (orders) is a strict prefix of indexes[1] with identical sort/array modes.
-  Fix:   Remove indexes[0] because queries it serves are already covered by indexes[1].</code></pre>
+          <div class="playground-body">
+            <div class="editor-pane">
+              <div class="pane-header">
+                <span id="editor-filename">firestore.rules</span>
+                <span>Runs locally in-memory</span>
+              </div>
+              <textarea id="pg-editor" class="code-editor" spellcheck="false" aria-label="Firestore rules or indexes editor"></textarea>
+            </div>
+
+            <div class="results-pane" aria-live="polite">
+              <div class="score-header">
+                <div class="score-ring-wrap">
+                  <svg class="score-ring-svg" viewBox="0 0 72 72">
+                    <circle class="score-ring-bg" cx="36" cy="36" r="30"></circle>
+                    <circle id="score-ring-fg" class="score-ring-fg" cx="36" cy="36" r="30" stroke-dasharray="188.5" stroke-dashoffset="0"></circle>
+                  </svg>
+                  <div id="score-value" class="score-ring-value">100</div>
+                </div>
+                <div class="score-meta">
+                  <h3>Security Score <span id="grade-badge" class="grade-badge grade-A">Grade A</span></h3>
+                  <div id="sev-summary" class="sev-summary"></div>
+                </div>
+              </div>
+              <div id="findings-list" class="findings-list"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="features" class="section">
       <div class="container">
         <div class="section-heading">
+          <span class="kicker">Architecture</span>
           <h2>Why firestore-guard-mcp?</h2>
-          <p>A single overlooked line in <code>firestore.rules</code> can expose an entire database or let any signed-in user promote themselves to admin. A redundant composite index silently inflates write latency and storage bills.</p>
+          <p>Built for speed, CI reliability, and AI coding assistants—without dragging in Java or Firebase Emulators.</p>
         </div>
         <div class="grid grid-3">
           <article class="card">
+            <div class="card-icon" aria-hidden="true">⚡</div>
             <h3>Instant offline analysis</h3>
-            <p>No Java runtime, no Firebase Emulator, no network calls. Pure static analysis runs locally in milliseconds.</p>
+            <p>No Java runtime, no Firebase Emulator, no network calls. Pure static analysis completes in milliseconds.</p>
           </article>
           <article class="card">
+            <div class="card-icon" aria-hidden="true">🧩</div>
             <h3>Helper function expansion</h3>
-            <p>Resolves custom <code>function isSignedIn()</code> / <code>isOwner()</code> helpers inside <code>firestore.rules</code> instead of doing naive regex matching.</p>
+            <p>Resolves custom <code>isSignedIn()</code> / <code>isOwner()</code> helpers inside <code>firestore.rules</code> instead of naive regex matching.</p>
           </article>
           <article class="card">
-            <h3>Native MCP server (stdio)</h3>
-            <p>Plug directly into Claude Desktop, Claude Code, Cursor, or any MCP host so your AI assistant can audit and harden rules automatically.</p>
+            <div class="card-icon" aria-hidden="true">🔌</div>
+            <h3>Native MCP server</h3>
+            <p>Plug into Claude Code, Claude Desktop, Cursor, or Antigravity with full <code>ToolAnnotations</code> and per-session rate limiting.</p>
           </article>
           <article class="card">
-            <h3>CI-ready CLI</h3>
-            <p>Deterministic <code>0–100</code> score, <code>--json</code> output, and <code>--fail-on &lt;severity&gt;</code> exit codes for build gates.</p>
+            <div class="card-icon" aria-hidden="true">🛡️</div>
+            <h3>CI-ready exit gates</h3>
+            <p>Deterministic <code>0–100</code> scoring, <code>--json</code> output, and <code>--fail-on &lt;severity&gt;</code> exit codes for GitHub Actions.</p>
           </article>
           <article class="card">
+            <div class="card-icon" aria-hidden="true">📦</div>
             <h3>Zero bloat</h3>
-            <p>Only 2 runtime dependencies: <code>@modelcontextprotocol/sdk</code> and <code>zod</code>.</p>
+            <p>Only 2 runtime dependencies (<code>@modelcontextprotocol/sdk</code> and <code>zod</code>). Clean ESM + TypeScript types.</p>
           </article>
           <article class="card">
+            <div class="card-icon" aria-hidden="true">🔒</div>
             <h3>Private by design</h3>
-            <p>Zero telemetry, zero outbound network requests, and no data collection. Everything stays on your machine.</p>
+            <p>Zero telemetry, zero outbound requests, and strict 1 MiB input guards. Your security rules never leave your machine.</p>
           </article>
         </div>
       </div>
@@ -121,54 +191,39 @@ Score: 34/100 (Grade F) | Total: 5 (critical: 1, high: 2, medium: 2, low: 0, inf
     <section id="quickstart" class="section section-alt">
       <div class="container">
         <div class="section-heading">
-          <h2>Quick start</h2>
-          <p>Clone, build, and run your first audit in under a minute.</p>
+          <span class="kicker">CLI &amp; CI</span>
+          <h2>Quick start in 30 seconds</h2>
+          <p>Run directly with <code>npx</code> or clone and build from source.</p>
         </div>
 
-        <div class="steps">
-          <article class="card step">
-            <h3><span>1</span> Clone &amp; build from source</h3>
-            <pre><code>git clone https://github.com/Adjureee/firestore-guard-mcp.git
-cd firestore-guard-mcp
-npm install
-npm run build</code></pre>
+        <div class="grid grid-3">
+          <article class="card">
+            <h3><span class="step-num">1</span> Audit a project</h3>
+            <p>Auto-discovers <code>firebase.json</code>, <code>firestore.rules</code>, and <code>firestore.indexes.json</code>.</p>
+            <div class="code-block-wrap">
+              <button class="copy-btn" type="button" data-copy="npx firestore-guard-mcp audit .">Copy</button>
+              <pre><code>npx firestore-guard-mcp audit .</code></pre>
+            </div>
           </article>
 
-          <article class="card step">
-            <h3><span>2</span> Run your first audit</h3>
-            <p>Audit an entire Firebase project (auto-discovers <code>firebase.json</code> or default <code>firestore.rules</code> &amp; <code>firestore.indexes.json</code>):</p>
-            <pre><code>node ./dist/cli/index.js audit /path/to/your-firebase-project</code></pre>
-            <p>Or audit a single file:</p>
-            <pre><code>node ./dist/cli/index.js rules ./firestore.rules
-node ./dist/cli/index.js indexes ./firestore.indexes.json</code></pre>
+          <article class="card">
+            <h3><span class="step-num">2</span> Audit single files</h3>
+            <p>Target rules or composite indexes individually.</p>
+            <div class="code-block-wrap">
+              <button class="copy-btn" type="button" data-copy="npx firestore-guard-mcp rules ./firestore.rules">Copy</button>
+              <pre><code>npx firestore-guard-mcp rules ./firestore.rules
+npx firestore-guard-mcp indexes ./firestore.indexes.json</code></pre>
+            </div>
           </article>
 
-          <article class="card step">
-            <h3><span>3</span> Gate your CI pipeline</h3>
-            <pre><code>node ./dist/cli/index.js audit . --fail-on high --json</code></pre>
-            <p>Exits with code <code>1</code> when any finding meets or exceeds the chosen severity.</p>
+          <article class="card">
+            <h3><span class="step-num">3</span> Gate CI builds</h3>
+            <p>Exit code <code>1</code> when findings meet or exceed severity.</p>
+            <div class="code-block-wrap">
+              <button class="copy-btn" type="button" data-copy="npx firestore-guard-mcp audit . --fail-on high --json">Copy</button>
+              <pre><code>npx firestore-guard-mcp audit . --fail-on high --json</code></pre>
+            </div>
           </article>
-        </div>
-
-        <h3 class="subheading">CLI reference</h3>
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr><th>Command / Flag</th><th>Description</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><code>audit [dir]</code></td><td>Auto-discover and audit <code>firestore.rules</code> + <code>firestore.indexes.json</code> in <code>dir</code> (default <code>.</code>)</td></tr>
-              <tr><td><code>rules &lt;file&gt;</code></td><td>Audit a specific <code>firestore.rules</code> file</td></tr>
-              <tr><td><code>indexes &lt;file&gt;</code></td><td>Audit a specific <code>firestore.indexes.json</code> file</td></tr>
-              <tr><td><code>serve</code> / <code>--mcp</code></td><td>Start the MCP server on stdio (also the default when run with no arguments)</td></tr>
-              <tr><td><code>--json</code></td><td>Emit structured JSON report instead of formatted text</td></tr>
-              <tr><td><code>--fail-on &lt;level&gt;</code></td><td>Exit with code <code>1</code> if findings reach <code>critical</code>, <code>high</code>, <code>medium</code>, <code>low</code>, or <code>info</code></td></tr>
-              <tr><td><code>--rules &lt;file&gt;</code></td><td>Override rules file path when running <code>audit</code></td></tr>
-              <tr><td><code>--indexes &lt;file&gt;</code></td><td>Override indexes file path when running <code>audit</code></td></tr>
-              <tr><td><code>-v, --version</code></td><td>Print package version</td></tr>
-              <tr><td><code>-h, --help</code></td><td>Show CLI usage</td></tr>
-            </tbody>
-          </table>
         </div>
       </div>
     </section>
@@ -176,48 +231,68 @@ node ./dist/cli/index.js indexes ./firestore.indexes.json</code></pre>
     <section id="mcp" class="section">
       <div class="container">
         <div class="section-heading">
-          <h2>Connect as an MCP server</h2>
-          <p><strong>firestore-guard-mcp</strong> speaks standard MCP over <code>stdio</code> and exposes three tools.</p>
+          <span class="kicker">Model Context Protocol</span>
+          <h2>Connect to your AI assistant</h2>
+          <p>Exposes 3 read-only, idempotent MCP tools with explicit OpenAI/Claude directory annotations.</p>
         </div>
 
         <div class="grid grid-3">
           <article class="card">
             <h3><code>audit_firestore_rules</code></h3>
-            <p>Arguments: <code>rulesContent?</code>, <code>filePath?</code></p>
-            <p>Audit raw rules text or a local <code>firestore.rules</code> file.</p>
+            <p>Audit raw <code>rulesContent</code> or a local <code>filePath</code> for security flaws.</p>
+            <div class="tool-hints">
+              <span class="hint-tag">readOnlyHint: true</span>
+              <span class="hint-tag">idempotentHint: true</span>
+            </div>
           </article>
           <article class="card">
             <h3><code>audit_firestore_indexes</code></h3>
-            <p>Arguments: <code>indexesContent?</code>, <code>filePath?</code></p>
-            <p>Audit raw JSON or a local <code>firestore.indexes.json</code> file.</p>
+            <p>Detect malformed schemas, duplicate indexes, and redundant prefixes.</p>
+            <div class="tool-hints">
+              <span class="hint-tag">readOnlyHint: true</span>
+              <span class="hint-tag">openWorldHint: false</span>
+            </div>
           </article>
           <article class="card">
             <h3><code>audit_firestore_project</code></h3>
-            <p>Arguments: <code>projectDir?</code>, <code>rulesPath?</code>, <code>indexesPath?</code></p>
-            <p>Auto-discover via <code>firebase.json</code> and audit the full project.</p>
+            <p>Auto-discover via <code>firebase.json</code> and audit the full Firebase project.</p>
+            <div class="tool-hints">
+              <span class="hint-tag">readOnlyHint: true</span>
+              <span class="hint-tag">destructiveHint: false</span>
+            </div>
           </article>
         </div>
 
-        <div class="two-col">
-          <div class="card">
-            <h3>Claude Code</h3>
-            <pre><code>claude mcp add firestore-guard -- node /absolute/path/to/firestore-guard-mcp/dist/cli/index.js serve</code></pre>
+        <div class="tabs-panel">
+          <div class="tabs-bar" role="tablist" aria-label="MCP host configuration">
+            <button class="tab-btn active" type="button" data-tab="claude-code">Claude Code</button>
+            <button class="tab-btn" type="button" data-tab="mcp-json">Claude Desktop / Cursor / Antigravity</button>
+            <button class="tab-btn" type="button" data-tab="ts-api">TypeScript / Node.js API</button>
           </div>
-          <div class="card">
-            <h3>Claude Desktop / Cursor / Windsurf / Antigravity</h3>
-            <pre><code>{
+          <div class="tab-content">
+            <div class="tab-pane active" data-pane="claude-code">
+              <div class="code-block-wrap">
+                <button class="copy-btn" type="button" data-copy="claude mcp add firestore-guard -- npx -y firestore-guard-mcp serve">Copy</button>
+                <pre><code>claude mcp add firestore-guard -- npx -y firestore-guard-mcp serve</code></pre>
+              </div>
+            </div>
+            <div class="tab-pane" data-pane="mcp-json">
+              <div class="code-block-wrap">
+                <button class="copy-btn" type="button" data-copy='{"mcpServers":{"firestore-guard":{"command":"npx","args":["-y","firestore-guard-mcp","serve"]}}}'>Copy</button>
+                <pre><code>{
   "mcpServers": {
     "firestore-guard": {
-      "command": "node",
-      "args": ["/absolute/path/to/firestore-guard-mcp/dist/cli/index.js", "serve"]
+      "command": "npx",
+      "args": ["-y", "firestore-guard-mcp", "serve"]
     }
   }
 }</code></pre>
-          </div>
-        </div>
-
-        <h3 class="subheading">Programmatic TypeScript / Node.js API</h3>
-        <pre><code>import {
+              </div>
+            </div>
+            <div class="tab-pane" data-pane="ts-api">
+              <div class="code-block-wrap">
+                <button class="copy-btn" type="button" data-copy="import { auditFirestoreRules, auditFirestoreIndexes, auditFirestoreProject } from 'firestore-guard-mcp';">Copy</button>
+                <pre><code>import {
   auditFirestoreRules,
   auditFirestoreIndexes,
   auditFirestoreProject,
@@ -229,59 +304,62 @@ console.log(formatReport(rulesReport));
 
 const indexesReport = auditFirestoreIndexes(indexesJson, 'firestore.indexes.json');
 const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' });</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="coverage" class="section section-alt">
       <div class="container">
         <div class="section-heading">
-          <h2>Audit rules reference</h2>
-          <p>Every audit starts at <strong>100</strong> and deducts per finding:
-            Critical <code>-30</code>, High <code>-15</code>, Medium <code>-8</code>, Low <code>-3</code>, Info <code>0</code>.
-            Grades: <strong>A</strong> (90–100), <strong>B</strong> (80–89), <strong>C</strong> (70–79), <strong>D</strong> (50–69), <strong>F</strong> (0–49).</p>
+          <span class="kicker">23 Static Checks</span>
+          <h2>Audit Rules &amp; Indexes Coverage</h2>
+          <p>Starts at <strong>100</strong>: Critical <code>-30</code>, High <code>-15</code>, Medium <code>-8</code>, Low <code>-3</code>, Info <code>0</code>.</p>
         </div>
 
-        <h3 class="subheading">Firestore Security Rules (<code>firestore.rules</code>)</h3>
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr><th>Rule ID</th><th>Severity</th><th>What It Catches</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><code>FS-RULE-001</code></td><td><span class="sev sev-critical">Critical</span></td><td>Unrestricted public access (<code>if true</code> or missing <code>if</code> condition)</td></tr>
-              <tr><td><code>FS-RULE-002</code></td><td><span class="sev sev-critical">Critical</span></td><td>Overly permissive recursive wildcard (<code>match /{document=**}</code>)</td></tr>
-              <tr><td><code>FS-RULE-003</code></td><td><span class="sev sev-high">High</span></td><td>Missing or legacy <code>rules_version</code> (not <code>'2'</code>)</td></tr>
-              <tr><td><code>FS-RULE-004</code></td><td><span class="sev sev-high">High</span></td><td>Broad authenticated write (<code>request.auth != null</code> without ownership/role check)</td></tr>
-              <tr><td><code>FS-RULE-005</code></td><td><span class="sev sev-high">High</span></td><td><code>request.auth.token.email</code> checked without <code>request.auth.token.email_verified</code></td></tr>
-              <tr><td><code>FS-RULE-006</code></td><td><span class="sev sev-high">High</span></td><td><code>create</code> vs. <code>update</code> validation bypass (validated on create, unvalidated on update)</td></tr>
-              <tr><td><code>FS-RULE-007</code></td><td><span class="sev sev-high">High</span></td><td>Privilege escalation via user-supplied <code>request.resource.data</code> or unprotected sensitive fields (<code>role</code>, <code>isAdmin</code>, <code>permissions</code>, etc.)</td></tr>
-              <tr><td><code>FS-RULE-008</code></td><td><span class="sev sev-medium">Medium</span></td><td><code>hasOnly()</code> / <code>diff()</code> field restrictions without an identity/ownership check</td></tr>
-              <tr><td><code>FS-RULE-009</code></td><td><span class="sev sev-medium">Medium</span></td><td>Broad read/list access on sensitive collections (<code>users</code>, <code>orders</code>, <code>payments</code>, <code>admin</code>, <code>private</code>, etc.)</td></tr>
-              <tr><td><code>FS-RULE-010</code></td><td><span class="sev sev-medium">Medium</span></td><td>Missing data type (<code>is string</code>, <code>is int</code>, etc.) or <code>.size()</code> bounds on writes</td></tr>
-              <tr><td><code>FS-RULE-011</code></td><td><span class="sev sev-medium">Medium</span></td><td>Temporary or expired test-mode time-bomb rules (<code>request.time &lt; timestamp.date(...)</code>)</td></tr>
-              <tr><td><code>FS-RULE-012</code></td><td><span class="sev sev-low">Low</span></td><td>High <code>get()</code>/<code>exists()</code> lookup count (&gt;2 per rule) or lookups inside <code>read</code>/<code>list</code> rules</td></tr>
-              <tr><td><code>FS-RULE-013</code></td><td><span class="sev sev-low">Low</span></td><td>Coarse-grained <code>allow write</code> instead of explicit <code>create</code>, <code>update</code>, <code>delete</code></td></tr>
-              <tr><td><code>FS-RULE-014</code></td><td><span class="sev sev-info">Info</span></td><td>Empty rules file or missing <code>service cloud.firestore</code> match blocks</td></tr>
-            </tbody>
-          </table>
+        <div class="coverage-controls">
+          <div class="filter-pills" role="group" aria-label="Filter rules by severity">
+            <button class="filter-pill active" type="button" data-sev="all">All (23)</button>
+            <button class="filter-pill" type="button" data-sev="critical">Critical</button>
+            <button class="filter-pill" type="button" data-sev="high">High</button>
+            <button class="filter-pill" type="button" data-sev="medium">Medium</button>
+            <button class="filter-pill" type="button" data-sev="low">Low</button>
+            <button class="filter-pill" type="button" data-sev="info">Info</button>
+          </div>
+          <input id="rule-search" class="search-input" type="search" placeholder="Filter rules (e.g. FS-RULE-006, email, prefix)..." aria-label="Filter audit rules">
         </div>
 
-        <h3 class="subheading">Firestore Indexes (<code>firestore.indexes.json</code>)</h3>
         <div class="table-scroll">
-          <table>
+          <table id="coverage-table">
             <thead>
-              <tr><th>Rule ID</th><th>Severity</th><th>What It Catches</th></tr>
+              <tr><th>Rule ID</th><th>Target</th><th>Severity</th><th>What It Catches</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>FS-IDX-001</code></td><td><span class="sev sev-critical">Critical</span></td><td>Invalid JSON syntax or malformed top-level structure</td></tr>
-              <tr><td><code>FS-IDX-002</code></td><td><span class="sev sev-high">High</span></td><td>Malformed composite index (missing <code>collectionGroup</code>, invalid <code>queryScope</code>, invalid <code>order</code>/<code>arrayConfig</code>, duplicate field path)</td></tr>
-              <tr><td><code>FS-IDX-003</code></td><td><span class="sev sev-high">High</span></td><td>Exact duplicate composite index definitions</td></tr>
-              <tr><td><code>FS-IDX-004</code></td><td><span class="sev sev-medium">Medium</span></td><td>Redundant prefix composite index already covered by a wider index</td></tr>
-              <tr><td><code>FS-IDX-005</code></td><td><span class="sev sev-medium">Medium</span></td><td>Unnecessary single-field composite index (Firestore auto-indexes single fields)</td></tr>
-              <tr><td><code>FS-IDX-006</code></td><td><span class="sev sev-high">High</span></td><td>Multiple <code>arrayConfig: "CONTAINS"</code> fields in a single composite index</td></tr>
-              <tr><td><code>FS-IDX-007</code></td><td><span class="sev sev-low">Low</span></td><td>Wide composite index (&gt;4 fields) causing write amplification</td></tr>
-              <tr><td><code>FS-IDX-008</code></td><td><span class="sev sev-low">Low</span></td><td>Broad <code>COLLECTION_GROUP</code> override on generic fields (<code>id</code>, <code>createdAt</code>, <code>status</code>, etc.)</td></tr>
-              <tr><td><code>FS-IDX-009</code></td><td><span class="sev sev-high">High</span></td><td>Malformed or duplicate <code>fieldOverrides</code> entries</td></tr>
+              <tr data-sev="critical"><td><code>FS-RULE-001</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Unrestricted public access (<code>if true</code> or missing <code>if</code> condition)</td></tr>
+              <tr data-sev="critical"><td><code>FS-RULE-002</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Overly permissive recursive wildcard (<code>match /{document=**}</code>)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-003</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Missing or legacy <code>rules_version</code> (not <code>'2'</code>)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-004</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Broad authenticated write (<code>request.auth != null</code> without ownership/role check)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-005</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td><code>request.auth.token.email</code> checked without <code>email_verified</code></td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-006</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td><code>create</code> vs. <code>update</code> validation bypass (validated on create, unvalidated on update)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-007</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Privilege escalation via user-supplied <code>request.resource.data</code> or unprotected <code>role</code>/<code>isAdmin</code></td></tr>
+              <tr data-sev="medium"><td><code>FS-RULE-008</code></td><td>Rules</td><td><span class="sev sev-medium">Medium</span></td><td><code>hasOnly()</code> / <code>diff()</code> field restrictions without an identity/ownership check</td></tr>
+              <tr data-sev="medium"><td><code>FS-RULE-009</code></td><td>Rules</td><td><span class="sev sev-medium">Medium</span></td><td>Broad read/list access on sensitive collections (<code>users</code>, <code>orders</code>, <code>payments</code>, <code>admin</code>)</td></tr>
+              <tr data-sev="medium"><td><code>FS-RULE-010</code></td><td>Rules</td><td><span class="sev sev-medium">Medium</span></td><td>Missing data type (<code>is string</code>, <code>is int</code>) or <code>.size()</code> bounds on writes</td></tr>
+              <tr data-sev="medium"><td><code>FS-RULE-011</code></td><td>Rules</td><td><span class="sev sev-medium">Medium</span></td><td>Temporary or expired test-mode time-bomb rules (<code>request.time &lt; timestamp.date(...)</code>)</td></tr>
+              <tr data-sev="low"><td><code>FS-RULE-012</code></td><td>Rules</td><td><span class="sev sev-low">Low</span></td><td>High <code>get()</code>/<code>exists()</code> lookup count (&gt;2) or lookups inside <code>read</code>/<code>list</code></td></tr>
+              <tr data-sev="low"><td><code>FS-RULE-013</code></td><td>Rules</td><td><span class="sev sev-low">Low</span></td><td>Coarse-grained <code>allow write</code> instead of explicit <code>create</code>, <code>update</code>, <code>delete</code></td></tr>
+              <tr data-sev="info"><td><code>FS-RULE-014</code></td><td>Rules</td><td><span class="sev sev-info">Info</span></td><td>Empty rules file or missing <code>service cloud.firestore</code> match blocks</td></tr>
+              <tr data-sev="critical"><td><code>FS-IDX-001</code></td><td>Indexes</td><td><span class="sev sev-critical">Critical</span></td><td>Invalid JSON syntax or malformed top-level structure</td></tr>
+              <tr data-sev="high"><td><code>FS-IDX-002</code></td><td>Indexes</td><td><span class="sev sev-high">High</span></td><td>Malformed composite index (missing <code>collectionGroup</code>, invalid <code>queryScope</code>/<code>order</code>)</td></tr>
+              <tr data-sev="high"><td><code>FS-IDX-003</code></td><td>Indexes</td><td><span class="sev sev-high">High</span></td><td>Exact duplicate composite index definitions</td></tr>
+              <tr data-sev="medium"><td><code>FS-IDX-004</code></td><td>Indexes</td><td><span class="sev sev-medium">Medium</span></td><td>Redundant prefix composite index already covered by a wider index</td></tr>
+              <tr data-sev="medium"><td><code>FS-IDX-005</code></td><td>Indexes</td><td><span class="sev sev-medium">Medium</span></td><td>Unnecessary single-field composite index (Firestore auto-indexes single fields)</td></tr>
+              <tr data-sev="high"><td><code>FS-IDX-006</code></td><td>Indexes</td><td><span class="sev sev-high">High</span></td><td>Multiple <code>arrayConfig: "CONTAINS"</code> fields in a single composite index</td></tr>
+              <tr data-sev="low"><td><code>FS-IDX-007</code></td><td>Indexes</td><td><span class="sev sev-low">Low</span></td><td>Wide composite index (&gt;4 fields) causing write amplification</td></tr>
+              <tr data-sev="low"><td><code>FS-IDX-008</code></td><td>Indexes</td><td><span class="sev sev-low">Low</span></td><td>Broad <code>COLLECTION_GROUP</code> override on generic fields (<code>id</code>, <code>createdAt</code>, <code>status</code>)</td></tr>
+              <tr data-sev="high"><td><code>FS-IDX-009</code></td><td>Indexes</td><td><span class="sev sev-high">High</span></td><td>Malformed or duplicate <code>fieldOverrides</code> entries</td></tr>
             </tbody>
           </table>
         </div>
@@ -290,14 +368,14 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
 
     <section class="section">
       <div class="container">
-        <div class="cta card">
+        <div class="cta-box">
           <div>
-            <h2>Ready to harden your Firestore config?</h2>
-            <p>Clone the project, run an audit, and wire it into CI or your MCP host today.</p>
+            <h2>Ready to harden your Firestore rules?</h2>
+            <p>Install via npm, connect to Claude/Cursor over MCP, and fail risky PRs automatically.</p>
           </div>
           <div class="hero-actions">
-            <a class="button" href="https://github.com/Adjureee/firestore-guard-mcp">Get started on GitHub</a>
-            <a class="button button-ghost" href="https://github.com/Adjureee/firestore-guard-mcp/blob/main/README.md">Read the README</a>
+            <a class="button" href="https://github.com/Adjureee/firestore-guard-mcp">Star on GitHub</a>
+            <a class="button button-ghost" href="https://m8ven.ai/mcp/adjureee/firestore-guard-mcp">View M8ven Report</a>
           </div>
         </div>
       </div>
@@ -314,10 +392,12 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
         <a href="https://github.com/Adjureee/firestore-guard-mcp">GitHub</a>
         <a href="https://www.npmjs.com/package/firestore-guard-mcp">npm</a>
         <a href="https://github.com/Adjureee/firestore-guard-mcp/issues">Issues</a>
-        <a href="/privacy/">Privacy</a>
+        <a href="/privacy">Privacy</a>
         <a href="https://github.com/Adjureee/firestore-guard-mcp/blob/main/LICENSE">License</a>
       </nav>
     </div>
   </footer>
+
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

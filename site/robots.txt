@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://firestore-guard-mcp.pages.dev/sitemap.xml
+Sitemap: https://firestore-guard-mcp.vercel.app/sitemap.xml
