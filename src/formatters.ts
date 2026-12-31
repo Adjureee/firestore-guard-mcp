@@ -22,8 +22,9 @@ export function formatReport(report: AuditReport | ProjectAuditReport): string {
         : report.target;
 
   lines.push(`firestore-guard-mcp Audit — ${targetLabel}`);
+  const { score, grade } = report.summary;
   lines.push(
-    `Score: ${report.summary.score}/100 (Grade ${report.summary.grade}) | ` +
+    `Score: ${score === null ? 'not graded (incomplete or wrong file)' : `${score}/100 (Grade ${grade})`} | ` +
       `Total: ${report.summary.total} ` +
       `(critical: ${report.summary.counts.critical}, high: ${report.summary.counts.high}, ` +
       `medium: ${report.summary.counts.medium}, low: ${report.summary.counts.low}, info: ${report.summary.counts.info})`,
@@ -32,7 +33,7 @@ export function formatReport(report: AuditReport | ProjectAuditReport): string {
   for (const note of 'notes' in report ? (report.notes ?? []) : []) lines.push(`Note: ${note}`);
 
   if (report.findings.length === 0) {
-    lines.push('No issues found.');
+    if (score !== null) lines.push('No issues found.');
     return lines.join('\n');
   }
 

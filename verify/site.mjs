@@ -50,8 +50,7 @@ const NO_COUNTS = Object.fromEntries(SEVERITIES.map((severity) => [severity, 'â€
 function expectedPanel(mode, source) {
   const { summary, findings: found } = engine(mode, source);
   const findings = source.trim() ? found : [];
-  const listed = () => { const { indexes, fieldOverrides } = JSON.parse(source); return Boolean(indexes ?? fieldOverrides); };
-  const scored = source.trim() && !found.some(({ ruleId }) => ruleId === 'FS-RULE-014' || ruleId === 'FS-IDX-001') && (mode === 'rules' || listed());
+  const scored = summary.score !== null;
   const marks = {};
   for (const { line, severity } of findings) if (line !== undefined) marks[line] ??= `sev-${severity}`;
   const lines = source.split('\n').length;
@@ -200,7 +199,7 @@ const CHECKS = {
     const page = await open({ ...DESKTOP, ...STILL });
     const cut = PRESETS.vulnerable.content.trimEnd().slice(0, -5);
     const samples = {
-      rules: ['', ' \n\t', 'hello this is not a rules file', 'allow read, write: if true;', cut, '{"rules":{".read":true,".write":true}}', `rules_version = '2';\nservice firebase.storage { match /b/{b}/o { allow read: if true; } }`],
+      rules: ['', ' \n\t', 'hello this is not a rules file', 'allow read, write: if true;', cut, '{"rules":{".read":true,".write":true}}', `rules_version = '2';\nservice firebase.storage { match /b/{b}/o { allow read: if true; } }`, `${PRESETS.hardened.content}\nmatch /a/{b} { allow read, write: if true;`],
       indexes: ['', 'hello', '[]', '{"indexes": [', '{}', '{"name":"a","version":"1.0.0"}', '{"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"}}'],
     };
     for (const [mode, texts] of Object.entries(samples)) {

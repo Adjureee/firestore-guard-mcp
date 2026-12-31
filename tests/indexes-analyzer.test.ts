@@ -36,6 +36,19 @@ describe('auditFirestoreIndexes', () => {
     expect(report.findings[0]?.severity).toBe('critical');
   });
 
+  it.each(['', 'hello', '[]', 'null', '{"indexes": [', '{}', '{"name":"a"}', '{"firestore":{"indexes":"x.json"}}', '{"indexes":{}}', '{"indexes":null}', '{"indexes":[],"fieldOverrides":1}'])(
+    'gives no grade to %j, which is not an indexes file',
+    (json) => {
+      const report = auditFirestoreIndexes(json);
+      expect(report.summary).toMatchObject({ score: null, grade: null });
+      expect(report.findings.map((f) => f.ruleId)).toEqual(['FS-IDX-001']);
+    },
+  );
+
+  it.each(['{"indexes":[]}', '{"fieldOverrides":[]}'])('accepts %s', (json) => {
+    expect(auditFirestoreIndexes(json)).toMatchObject({ summary: { score: 100, grade: 'A' }, findings: [] });
+  });
+
   it('detects duplicate indexes, redundant prefix indexes, and single-field composite indexes', () => {
     const json = JSON.stringify({
       indexes: [

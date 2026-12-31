@@ -16,7 +16,8 @@ const SEVERITY_DEDUCTION: Record<Severity, number> = {
   info: 0,
 };
 
-export function summarizeFindings(findings: AuditFinding[]): AuditSummary {
+/** Pass `complete: false` when part of the input was not read, so that nobody takes the rest for the whole. */
+export function summarizeFindings(findings: AuditFinding[], complete = true): AuditSummary {
   const counts: SeverityCounts = {
     critical: 0,
     high: 0,
@@ -30,6 +31,8 @@ export function summarizeFindings(findings: AuditFinding[]): AuditSummary {
     counts[finding.severity] += 1;
     penalty += SEVERITY_DEDUCTION[finding.severity];
   }
+
+  if (!complete) return { score: null, grade: null, total: findings.length, counts };
 
   const score = Math.max(0, 100 - penalty);
   const grade =

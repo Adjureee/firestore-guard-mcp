@@ -81,6 +81,7 @@ export function auditFirestoreProject(options: ProjectAuditOptions = {}): Projec
   if (rulesFile && !indexesFile) notes.push('No firestore.indexes.json found, so only rules were audited.');
 
   const sorted = sortFindings(findings);
+  const reports = [rulesReport, indexesReport].filter((report) => report !== undefined);
   return {
     target: 'project',
     projectDir,
@@ -89,7 +90,7 @@ export function auditFirestoreProject(options: ProjectAuditOptions = {}): Projec
     rulesReport,
     indexesReport,
     ...(notes.length > 0 && { notes }),
-    summary: summarizeFindings(sorted),
+    summary: summarizeFindings(sorted, reports.length > 0 && reports.every((report) => report.summary.score !== null)),
     findings: sorted,
   };
 }

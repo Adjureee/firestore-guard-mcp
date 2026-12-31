@@ -37,7 +37,8 @@ Usage:
 Options:
   --format <text|json|sarif>                Output format (default: text)
   --json                                    Same as --format json
-  --fail-on <critical|high|medium|low|info> Exit with code 1 if findings meet/exceed severity
+  --fail-on <critical|high|medium|low|info> Exit with code 1 if findings meet/exceed severity,
+                                            or if a file is incomplete and gets no grade
   --rules <file>                            Explicit rules file path (for audit)
   --indexes <file>                          Explicit indexes file path (for audit)
   --mcp                                     Start MCP server on stdio
@@ -152,9 +153,11 @@ export async function runCli(argv: string[]): Promise<CliResult> {
     }
 
     const stdout = format(report);
-    const exitCode = failOn && exceedsThreshold(report.findings, failOn) ? 1 : 0;
+    // A file that could not be read in full has not passed, whatever its findings say.
+    const exitCode = failOn && (report.summary.score === null || exceedsThreshold(report.findings, failOn)) ? 1 : 0;
     // SARIF has no place that people read for notes, so they go to the CI log.
-    const notes = formatRaw === 'sarif' && 'notes' in report ? (report.notes ?? []) : [];
+    const notes = formatRaw === 'sarif' && 'notes' in report ? [...(report.notes ?? [])] : [];
+    if (formatRaw === 'sarif' && report.summary.score === null) notes.push('Not graded, because a file is incomplete or the wrong file.');
     return { exitCode, stdout, stderr: notes.map((note) => `Note: ${note}`).join('\n') };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

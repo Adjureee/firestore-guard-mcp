@@ -277,11 +277,11 @@ describe('MCP server limits and listing', () => {
 
   it.each([
     ['no rules', { 'firestore.indexes.json': '{"indexes":[]}' }, 'No firestore.rules found, so only indexes were audited.'],
-    ['no indexes', { 'firestore.rules': "rules_version = '2';" }, 'No firestore.indexes.json found, so only rules were audited.'],
+    ['no indexes', { 'firestore.rules': "rules_version = '2'; service cloud.firestore {}" }, 'No firestore.indexes.json found, so only rules were audited.'],
     [
       'two databases',
       {
-        'firestore.rules': "rules_version = '2';",
+        'firestore.rules': "rules_version = '2'; service cloud.firestore {}",
         'firestore.indexes.json': '{"indexes":[]}',
         'firebase.json': '{"firestore":[{"rules":"firestore.rules"},{"database":"b","rules":"b.rules"}]}',
       },
@@ -289,7 +289,7 @@ describe('MCP server limits and listing', () => {
     ],
     [
       'a broken firebase.json',
-      { 'firestore.rules': "rules_version = '2';", 'firestore.indexes.json': '{"indexes":[]}', 'firebase.json': '{' },
+      { 'firestore.rules': "rules_version = '2'; service cloud.firestore {}", 'firestore.indexes.json': '{"indexes":[]}', 'firebase.json': '{' },
       'firebase.json could not be read, so the default file names were used.',
     ],
   ])('says what it did not audit: %s', async (_name, files, note) => {
@@ -491,6 +491,33 @@ service cloud.firestore {
     expect(result.exitCode).toBe(1);
     const ids = JSON.parse(result.stdout).runs[0].results.map((r: { ruleId: string }) => r.ruleId);
     expect(ids.sort()).toEqual(['FS-IDX-001', 'FS-RULE-001']);
+  });
+
+  it('fails at every --fail-on level when a file is not complete, and says why there is no grade', async () => {
+    const good = JSON.stringify({ indexes: [] });
+    const cut = openRules.trimEnd().slice(0, -1);
+    const projects = {
+      'cut rules': { 'firestore.rules': cut, 'firestore.indexes.json': good },
+      'empty rules': { 'firestore.rules': '', 'firestore.indexes.json': good },
+      'wrong indexes': { 'firestore.rules': openRules.replace('true', 'false'), 'firestore.indexes.json': '{}' },
+    };
+    for (const [name, files] of Object.entries(projects)) {
+      const dir = createTempProject(files);
+      for (const level of ['critical', 'high', 'medium', 'low', 'info']) {
+        expect((await runCli(['audit', dir, '--fail-on', level])).exitCode, `${name} at ${level}`).toBe(1);
+      }
+      const text = await runCli(['audit', dir]);
+      expect(text.exitCode, name).toBe(0);
+      expect(text.stdout, name).toContain('Score: not graded (incomplete or wrong file) | Total: ');
+      expect(text.stdout, name).not.toMatch(/Grade|null|No issues found/);
+      const sarif = await runCli(['audit', dir, '--format', 'sarif', '--fail-on', 'critical']);
+      expect([sarif.exitCode, sarif.stderr], name).toEqual([1, 'Note: Not graded, because a file is incomplete or the wrong file.']);
+      expect(JSON.parse((await runCli(['audit', dir, '--json'])).stdout).summary, name).toMatchObject({ score: null, grade: null });
+    }
+  });
+
+  it('gives no grade to a project without any Firestore file', () => {
+    expect(publicApi.auditFirestoreProject({ projectDir: createTempProject({ 'a.txt': '' }) }).summary).toMatchObject({ score: null, grade: null });
   });
 
   it('rejects an unknown or conflicting format', async () => {
