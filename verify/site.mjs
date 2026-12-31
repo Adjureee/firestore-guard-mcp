@@ -50,7 +50,8 @@ const NO_COUNTS = Object.fromEntries(SEVERITIES.map((severity) => [severity, 'â€
 function expectedPanel(mode, source) {
   const { summary, findings: found } = engine(mode, source);
   const findings = source.trim() ? found : [];
-  const scored = source.trim() && !found.some(({ ruleId }) => ruleId === 'FS-RULE-014' || ruleId === 'FS-IDX-001');
+  const listed = () => { const { indexes, fieldOverrides } = JSON.parse(source); return Boolean(indexes ?? fieldOverrides); };
+  const scored = source.trim() && !found.some(({ ruleId }) => ruleId === 'FS-RULE-014' || ruleId === 'FS-IDX-001') && (mode === 'rules' || listed());
   const marks = {};
   for (const { line, severity } of findings) if (line !== undefined) marks[line] ??= `sev-${severity}`;
   const lines = source.split('\n').length;
@@ -191,7 +192,7 @@ const CHECKS = {
     const cut = PRESETS.vulnerable.content.trimEnd().slice(0, -5);
     const samples = {
       rules: ['', ' \n\t', 'hello this is not a rules file', 'allow read, write: if true;', cut, '{"rules":{".read":true,".write":true}}', `rules_version = '2';\nservice firebase.storage { match /b/{b}/o { allow read: if true; } }`],
-      indexes: ['', 'hello', '[]', '{"indexes": ['],
+      indexes: ['', 'hello', '[]', '{"indexes": [', '{}', '{"name":"a","version":"1.0.0"}', '{"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"}}'],
     };
     for (const [mode, texts] of Object.entries(samples)) {
       if (mode === 'indexes') await press(page, '[data-mode="indexes"]');
@@ -221,8 +222,24 @@ const CHECKS = {
       same(`${selector} restored`, [await page.eval(value), await page.eval(offered)], [BEFORE, false]);
       same('audited again', await page.eval(readPanel), expectedPanel('rules', BEFORE));
     }
+    const caret = (at) => page.eval(`(() => { const e = document.querySelector('#pg-editor'); e.focus(); ${at}; })()`);
+    await page.click('[data-preset="hardened"]');
+    await caret('e.setSelectionRange(3, 3)');
+    await page.type('x');
+    same('an edited example does not replace it', [(await page.eval(value)).slice(0, 5), await page.eval(offered)], ['rulxe', true]);
     await press(page, '[data-mode="indexes"]');
     same('not offered for the other file', await page.eval(offered), false);
+    await press(page, '[data-mode="rules"]');
+    await page.type('y');
+    await page.click('[data-preset="vulnerable"]');
+    await page.click('#pg-own');
+    same('restored after an edited example', await page.eval(value), BEFORE);
+    await page.click('[data-preset="hardened"]');
+    await caret('e.select()');
+    await page.type('my second text');
+    await page.click('[data-preset="vulnerable"]');
+    await page.click('#pg-own');
+    same('replacing a whole example counts as own text', await page.eval(value), 'my second text');
     clean(page);
   },
 
@@ -233,12 +250,20 @@ const CHECKS = {
       await page.eval(`scrollTo({ top: document.querySelector('${target}').getBoundingClientRect().top + scrollY - 220, behavior: 'instant' })`);
       same(`score beside ${target}`, await until(page, seen, true), true);
     }
+    for (const rule of ['FS-RULE-010', 'FS-RULE-004']) {
+      await press(page, `[data-rule="${rule}"]`);
+      const lit = `(() => { const b = document.querySelector('#hardening .is-lit').getBoundingClientRect(); return b.top > 60 && b.bottom < innerHeight; })()`;
+      same(`${rule} shows its line`, await until(page, lit, true), true);
+    }
+    const flat = await open({ width: 844, height: 390, mobile: true, ...STILL });
+    same('on its side', await flat.eval(`getComputedStyle(document.querySelector('#pg-results .readout')).position`), 'static');
+    clean(flat);
     same('comparison', await page.eval(`[...document.querySelectorAll('.diff-code')].map((n) => n.scrollWidth - n.clientWidth)`), [0, 0]);
     clean(page);
   },
 
   async 'cut text fades only while there is more below'(open) {
-    const page = await open(PHONE);
+    const page = await open({ ...PHONE, ...STILL });
     const fades = await page.eval(`(async () => {
       const out = [];
       for (const box of document.querySelectorAll('.terminal, .code-block pre, .findings')) {
@@ -342,7 +367,12 @@ const CHECKS = {
 
   async 'pasted markup stays text and nothing leaves the page'(open) {
     const page = await open(DESKTOP);
-    const before = page.requests.length;
+    // The browser fetches the tab icon just after the page has loaded. Counting starts once the page is quiet.
+    let before;
+    do {
+      before = page.requests.length;
+      await wait(1000);
+    } while (page.requests.length > before);
     const hostile = PRESETS.vulnerable.content.replace('/posts/{postId}', '/<img src=x onerror=globalThis.hit=1>/{postId}').replace("'member'", "'<script>globalThis.hit=1</script>'");
     await put(page, hostile);
     await page.eval(`document.querySelector('#pg-editor').focus()`);
@@ -493,7 +523,7 @@ const CHECKS = {
     clean(page);
 
     const still = await open({ ...DESKTOP, ...STILL });
-    same('moving', await still.eval(`document.getAnimations().filter((a) => a.playState === 'running').length`), 0);
+    same('moving', await still.eval(`document.getAnimations().filter((a) => a.playState === 'running' && a.timeline === document.timeline).length`), 0);
     same('waiting', await still.eval(`[...document.querySelectorAll('[data-reveal], .glass')].filter((n) => getComputedStyle(n).opacity !== '1').length`), 0);
     await press(still, '[data-preset="hardened"]');
     same('number', await still.eval(score), '100');

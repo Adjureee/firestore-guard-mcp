@@ -47,7 +47,7 @@
           <p class="lead"><strong>firestore-guard-mcp</strong> checks your Firestore security rules and indexes offline, and plugs into your AI assistant as an MCP server. No Java, no Firebase Emulator, no network calls.</p>
           <div class="command">
             <code id="serve-command">npx -y firestore-guard-mcp serve</code>
-            <button class="copy" type="button" data-copy="serve-command"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span></button>
+            <button class="copy" type="button" data-copy="serve-command"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span><span class="sr-only"> the command that starts the server</span></button>
           </div>
           <div class="actions">
             <a class="button is-primary" href="#playground">Launch Live Playground<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
@@ -400,14 +400,14 @@ Rules for this work:
           <div class="setup-panel" id="setup-claude-code" role="tabpanel" aria-labelledby="tab-claude-code">
             <p>Run this once in your terminal.</p>
             <div class="code-block">
-              <div class="code-bar"><span>Claude Code</span><button class="copy" type="button" data-copy="code-claude-code"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span></button></div>
+              <div class="code-bar"><span>Claude Code</span><button class="copy" type="button" data-copy="code-claude-code"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span><span class="sr-only"> the Claude Code command</span></button></div>
               <pre id="code-claude-code" tabindex="0" aria-label="Claude Code configuration">claude mcp add firestore-guard -- npx -y firestore-guard-mcp serve</pre>
             </div>
           </div>
           <div class="setup-panel" id="setup-json" role="tabpanel" aria-labelledby="tab-json" hidden>
             <p>Add this to the host’s MCP file, such as <code>claude_desktop_config.json</code> or <code>.cursor/mcp.json</code>.</p>
             <div class="code-block">
-              <div class="code-bar"><span>Claude Desktop / Cursor / Antigravity</span><button class="copy" type="button" data-copy="code-json"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span></button></div>
+              <div class="code-bar"><span>Claude Desktop / Cursor / Antigravity</span><button class="copy" type="button" data-copy="code-json"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span><span class="sr-only"> the JSON settings</span></button></div>
               <pre id="code-json" tabindex="0" aria-label="Claude Desktop / Cursor / Antigravity configuration">{
   "mcpServers": {
     "firestore-guard": {
@@ -421,7 +421,7 @@ Rules for this work:
           <div class="setup-panel" id="setup-actions" role="tabpanel" aria-labelledby="tab-actions" hidden>
             <p>Findings show up in GitHub code scanning and on pull requests. The job fails on a high or critical finding.</p>
             <div class="code-block">
-              <div class="code-bar"><span>GitHub Actions (SARIF)</span><button class="copy" type="button" data-copy="code-actions"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span></button></div>
+              <div class="code-bar"><span>GitHub Actions (SARIF)</span><button class="copy" type="button" data-copy="code-actions"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span><span class="sr-only"> the GitHub Actions workflow</span></button></div>
               <pre id="code-actions" tabindex="0" aria-label="GitHub Actions (SARIF) configuration">name: Firestore rules
 on: [push, pull_request]
 jobs:
@@ -446,7 +446,7 @@ jobs:
           <div class="setup-panel" id="setup-api" role="tabpanel" aria-labelledby="tab-api" hidden>
             <p>The same analyzers as functions, with types.</p>
             <div class="code-block">
-              <div class="code-bar"><span>TypeScript API</span><button class="copy" type="button" data-copy="code-api"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span></button></div>
+              <div class="code-bar"><span>TypeScript API</span><button class="copy" type="button" data-copy="code-api"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span><span class="sr-only"> the TypeScript example</span></button></div>
               <pre id="code-api" tabindex="0" aria-label="TypeScript API configuration">import {
   auditFirestoreRules,
   auditFirestoreIndexes,
@@ -467,7 +467,7 @@ const sarif = formatSarif(projectReport, './my-firebase-app'); // paths relative
             <summary>Run it from source instead</summary>
             <p>Build it once, then use <code>node</code> with the path to <code>dist/cli/index.js</code> in place of <code>npx -y firestore-guard-mcp</code>.</p>
             <div class="code-block">
-              <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="code-source"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span></button></div>
+              <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="code-source"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><span data-copy-label>Copy</span><span class="sr-only"> the commands to run from source</span></button></div>
               <pre id="code-source" tabindex="0" aria-label="Build from source">git clone https://github.com/Adjureee/firestore-guard-mcp.git
 cd firestore-guard-mcp
 npm install

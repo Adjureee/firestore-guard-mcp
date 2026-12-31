@@ -2046,21 +2046,46 @@ textarea,
     font-size: 0.8125rem;
   }
 
-  #code-claude-code {
-    white-space: pre-wrap;
-  }
-
-  /* Long rules wrap, because the fix is at the end of the line. */
-  .diff .line {
-    width: auto;
-    padding-left: calc(3.6ch + 0.4rem);
-    text-indent: -3.6ch;
+  .code-block pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
-  .line::before {
+  .setup .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .setup .tabs button {
+    padding: 0 0.6rem;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  /* Long rules wrap, because the fix is at the end of the line. A wrapped part starts inside its own rule. */
+  .diff .line {
+    --inset: calc(4.6ch + var(--indent, 0) * 0.5ch);
+    width: auto;
+    padding: 0 0.4rem 0 calc(0.4rem + var(--inset));
+    scroll-margin-block: 5.5rem 8rem;
+    font-size: 0.75rem;
+    text-indent: calc(-1 * var(--inset));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .line::before,
+  .indent {
     text-indent: 0;
+  }
+
+  .indent {
+    display: inline-block;
+    width: calc(var(--indent) * 0.5ch);
+    overflow: hidden;
+    vertical-align: bottom;
+    white-space: pre;
   }
 
   .counts {
@@ -2101,6 +2126,13 @@ textarea,
 
   .doc-body {
     margin-inline: -0.25rem;
+  }
+}
+
+/* A phone on its side has no height to spare. */
+@media (max-height: 500px) {
+  .results .readout {
+    position: static;
   }
 }
 
@@ -2188,9 +2220,10 @@ textarea,
     scroll-behavior: auto;
   }
 
+  /* The fades follow the scroll position, so they are not movement. */
   *,
   *::before,
-  *::after {
+  *:not(.terminal, .findings, .code-block pre)::after {
     animation: none !important;
     transition: none !important;
   }
