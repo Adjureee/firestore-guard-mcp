@@ -93,14 +93,23 @@ function pixels(png) {
   const stride = width * size;
   const out = Buffer.alloc((raw.length / (stride + 1)) * stride);
   for (let y = 0, from = 0; from < raw.length; y += 1, from += stride + 1) {
+    const filter = raw[from];
+    const row = y * stride;
     for (let x = 0; x < stride; x += 1) {
-      const left = x >= size ? out[y * stride + x - size] : 0;
-      const up = y > 0 ? out[(y - 1) * stride + x] : 0;
-      const corner = x >= size && y > 0 ? out[(y - 1) * stride + x - size] : 0;
-      const guess = left + up - corner;
-      const [a, b, c] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
-      const add = [0, left, up, (left + up) >> 1, a <= b && a <= c ? left : b <= c ? up : corner][raw[from]];
-      out[y * stride + x] = raw[from + 1 + x] + add;
+      const left = x >= size ? out[row + x - size] : 0;
+      const up = y > 0 ? out[row - stride + x] : 0;
+      let add = 0;
+      if (filter === 1) add = left;
+      else if (filter === 2) add = up;
+      else if (filter === 3) add = (left + up) >> 1;
+      else if (filter === 4) {
+        const corner = x >= size && y > 0 ? out[row - stride + x - size] : 0;
+        const a = Math.abs(up - corner);
+        const b = Math.abs(left - corner);
+        const c = Math.abs(left + up - 2 * corner);
+        add = a <= b && a <= c ? left : b <= c ? up : corner;
+      }
+      out[row + x] = raw[from + 1 + x] + add;
     }
   }
   return (x, y) => out.subarray((y * width + x) * size, (y * width + x) * size + 3);
