@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
-import { AFTER, BEFORE, PRESETS } from '../site/samples.js';
+import { answer, CALLS, DISK, MAX_BYTES, MAX_CALLS } from '../site/replay.js';
+import { AFTER, BEFORE, BREAKS, GATES, PRESETS, REPAIR } from '../site/samples.js';
+import { whoGetsIn } from '../site/scene.js';
 import { runCli } from '../src/cli/index.js';
 import {
   auditFirestoreIndexes,
@@ -113,7 +117,7 @@ describe('site/index.html', () => {
 
     const args = (html: string) =>
       [...html.matchAll(/<dt><code>([^<]+)<\/code><\/dt><dd>(.*?)<\/dd>/g)].map((m) => [m[1], text(m[2]!)]);
-    const cards = section(page, '<div class="tools">', 'class="glass prompt-card"')
+    const cards = section(page, '<div class="tools"', 'class="glass prompt-card"')
       .split('<h3>')
       .slice(1)
       .map((card) => ({
@@ -177,7 +181,7 @@ describe('site/index.html', () => {
     );
   });
 
-  it('walks a real line through the rules engine diagram', () => {
+  it('walks a real line through the rules engine story', () => {
     const line = '      allow delete: if isAdmin() || isSignedIn();';
     const source = read('tests/fixtures/saas-app/firestore.rules');
     expect(source).toContain(line);
@@ -185,10 +189,18 @@ describe('site/index.html', () => {
     expect(findings.map(({ ruleId }) => ruleId)).toEqual(['FS-RULE-004']);
     expect(findings[0]!.severity).toBe('high');
     expect(summary).toMatchObject({ score: 85, grade: 'B' });
-    const drawings = [...page.matchAll(/<svg class="diagram.*?<\/svg>/gs)].join('');
-    for (const said of ['FS-RULE-004  high', '100 - 15 = 85', 'Grade B']) {
-      expect(text(drawings).split(said)).toHaveLength(3); // Once in the wide drawing, once in the tall one.
+    const stage = text(section(page, 'id="stage"', '<ol class="story-steps">')).replace(/\s+/g, ' ');
+    for (const said of [line.trim(), findings[0]!.matchPath!, 'FS-RULE-004 High', '100 - 15 = 85', 'Grade B']) {
+      expect(stage).toContain(said);
     }
+    for (const [helper, body] of [['isAdmin', 'request.auth.token.admin == true'], ['isSignedIn', 'request.auth != null']]) {
+      expect(source.replace(/\s+/g, ' ')).toContain(`function ${helper}() { return ${body}; }`);
+      expect(stage).toContain(`${helper}()${body}`);
+    }
+    const steps = section(page, '<ol class="story-steps">', '</ol>');
+    expect([...steps.matchAll(/<li data-step="(\d)">/g)].map((m) => m[1])).toEqual(['1', '2', '3', '4', '5', '6']);
+    const checks = Object.keys(RULE_CATALOG).filter((id) => id.startsWith('FS-RULE')).length;
+    expect(text(steps)).toContain(`It runs ${checks} checks`);
   });
 
   it('makes no claim that the repository cannot back', () => {
@@ -198,7 +210,106 @@ describe('site/index.html', () => {
   });
 });
 
+describe('the gate', () => {
+  /** Whether a request passes the condition. As in Firestore, an error means no. */
+  const passes = (rules: string, auth: { uid: string } | null) => {
+    const condition = /if (.*);/.exec(rules)![1]!;
+    try {
+      return new Function('request', 'userId', `return ${condition}`)({ auth }, 'owner') as boolean;
+    } catch {
+      return false;
+    }
+  };
+
+  it('lets in exactly who the rule lets in', () => {
+    const expected = { test: [40, 'F'], signedIn: [51, 'D'], owner: [100, 'A'] };
+    for (const [name, rules] of Object.entries(GATES)) {
+      const { summary, findings } = auditFirestoreRules(rules);
+      expect([summary.score, summary.grade]).toEqual(expected[name as keyof typeof expected]);
+      expect(whoGetsIn(findings)).toEqual({
+        stranger: passes(rules, null),
+        user: passes(rules, { uid: 'someone else' }),
+        owner: passes(rules, { uid: 'owner' }),
+      });
+    }
+  });
+
+  it('shows the first file and its result before any script runs', () => {
+    expect(pre('gate-code').split('\n').map((line) => `    ${line}`)).toEqual(GATES.test.split('\n').slice(3, 6));
+    const bar = text(section(page, 'id="gate-bar"', 'class="gate-note"')).replace(/\s+/g, ' ');
+    expect(bar).toContain('40 Grade F Everyone gets in.');
+  });
+});
+
+describe('the console', () => {
+  /** What the real server answers, with the folder of the project named as on the page. */
+  const ask = async (tool: string, args: Record<string, string>, earlier: number, disk: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'fg-replay-'));
+    for (const [path, content] of Object.entries(disk)) writeFileSync(join(dir, path.replace('/app/', '')), content);
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'site-test', version: '1.0.0' });
+    await Promise.all([createMcpServer().connect(serverSide), client.connect(clientSide)]);
+    for (let call = 0; call < earlier; call += 1) await client.callTool({ name: 'audit_firestore_rules', arguments: {} });
+    const { content, isError } = await client.callTool({
+      name: tool,
+      arguments: args.projectDir ? { ...args, projectDir: dir } : args,
+    });
+    await client.close();
+    rmSync(dir, { recursive: true });
+    const said = (content as [{ text: string }])[0].text;
+    const here = (words: string) => words.replaceAll(JSON.stringify(dir).slice(1, -1), '/app').replaceAll(dir, '/app').replace(/(?<=\/app)\\+/g, '/');
+    return { isError: isError ?? false, text: here(said) };
+  };
+
+  for (const tool of Object.keys(CALLS) as (keyof typeof CALLS)[]) {
+    it(`answers ${tool} with the words of the real server`, async () => {
+      const args = CALLS[tool] as Record<string, string>;
+      const large = (value: string) => `${value}\n${' '.repeat(MAX_BYTES)}`;
+      const largeArgs = args.projectDir ? args : Object.fromEntries(Object.entries(args).map(([key, value]) => [key, large(value)]));
+      const largeDisk = { ...DISK, '/app/firestore.rules': large(DISK['/app/firestore.rules']) };
+      for (const [given, earlier, disk, stop] of [
+        [args, 0, DISK, undefined],
+        [args, MAX_CALLS - 1, DISK, undefined],
+        [args, MAX_CALLS, DISK, 'limiter'],
+        [largeArgs, 0, largeDisk, 'guard'],
+      ] as const) {
+        const { stop: stoppedAt, ...said } = answer(tool, given, { earlier, disk });
+        expect(said).toEqual(await ask(tool, given, earlier, disk));
+        expect(stoppedAt).toBe(stop);
+      }
+    });
+  }
+
+  it('offers one button for each tool', () => {
+    expect([...page.matchAll(/data-call="(\w+)"/g)].map((m) => m[1])).toEqual(Object.keys(CALLS));
+  });
+});
+
 describe('site/samples.js', () => {
+  it('repairs the vulnerable example in three edits, as the page says', () => {
+    let rules = PRESETS.vulnerable.content;
+    const scores = [auditFirestoreRules(rules).summary];
+    for (const { from, to } of REPAIR) {
+      expect(rules.split(from)).toHaveLength(2);
+      rules = rules.replace(from, () => to);
+      scores.push(auditFirestoreRules(rules).summary);
+    }
+    expect(scores.map(({ score, grade }) => `${score} ${grade}`)).toEqual(['2 F', '32 F', '70 C', '100 A']);
+    expect(text(page)).toContain('Three edits, written by hand, take the first example from F to A.');
+  });
+
+  it('has a file for every rule that triggers it', () => {
+    expect(Object.keys(BREAKS)).toEqual(Object.keys(RULE_CATALOG));
+    const others: Record<string, string[]> = {};
+    for (const [id, content] of Object.entries(BREAKS)) {
+      const found = audit({ mode: id.startsWith('FS-RULE') ? 'rules' : 'indexes', content }).findings.map((f) => f.ruleId);
+      expect(found).toContain(id);
+      const rest = found.filter((other) => other !== id);
+      if (rest.length > 0) others[id] = rest;
+    }
+    expect(others).toEqual({ 'FS-RULE-002': ['FS-RULE-009'], 'FS-RULE-006': ['FS-RULE-010'], 'FS-RULE-008': ['FS-RULE-004'] });
+  });
+
   it('gives each preset the result its button promises', () => {
     expect(listed(PRESETS.vulnerable)).toEqual([
       'FS-RULE-001@20',

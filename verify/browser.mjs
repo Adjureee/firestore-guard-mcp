@@ -15,7 +15,7 @@ const BROWSERS = [
   '/usr/bin/chromium',
 ];
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.xml': 'application/xml', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.xml': 'application/xml', '.txt': 'text/plain' };
 /** Serves a folder the way vercel.json asks: clean URLs, no trailing slash, 404.html for the rest. */
 export function serve(root, port = 0) {
   root = root instanceof URL ? fileURLToPath(root) : resolve(root);
@@ -32,12 +32,12 @@ export function serve(root, port = 0) {
   return new Promise((done) => server.listen(port, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
 }
 
-/** Starts a hidden browser with an empty profile. Closing it removes both. */
-export async function launch() {
+/** Starts a hidden browser with an empty profile. Closing it removes both. Very tall pictures need `gpu` off. */
+export async function launch({ gpu = false } = {}) {
   const path = BROWSERS.find((candidate) => candidate && existsSync(candidate));
   if (!path) throw new Error('No Edge or Chrome found. Set BROWSER_PATH to one.');
   const profile = mkdtempSync(join(tmpdir(), 'fg-site-'));
-  const child = spawn(path, ['--headless=new', '--mute-audio', '--no-first-run', '--disable-gpu', '--hide-scrollbars=false', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(path, ['--headless=new', '--mute-audio', '--no-first-run', ...(gpu ? [] : ['--disable-gpu']), '--hide-scrollbars=false', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const endpoint = await new Promise((done, fail) => {
     let log = '';
     child.stderr.on('data', (d) => { log += d; const m = /DevTools listening on (ws:\S+)/.exec(log); if (m) done(m[1]); });
