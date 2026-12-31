@@ -1,5 +1,6 @@
 // Runs the built site in a real browser and compares what it shows with the analyzer.
 // Usage: node verify/site.mjs [name of one check]
+//        node verify/site.mjs --serve   opens nothing, only serves the site the way Vercel does
 import { inflateSync } from 'node:zlib';
 import { AFTER, BEFORE, PRESETS } from '../site/samples.js';
 import { auditFirestoreIndexes, auditFirestoreRules } from '../site/guard-browser.js';
@@ -187,6 +188,44 @@ const CHECKS = {
     same('rules result', await page.eval(readPanel), expectedPanel('rules', big));
     await press(page, '[data-mode="indexes"]');
     same('indexes draft', await page.eval(`document.querySelector('#pg-editor').value`), '{"indexes": []}');
+    clean(page);
+  },
+
+  async 'the band sits on the flagged line at every size and scroll position'(open) {
+    for (const view of [DESKTOP, PHONE]) {
+      const page = await open({ ...view, ...STILL });
+      const off = `(() => {
+        const numbers = document.querySelector('#pg-gutter').firstChild; const editor = document.querySelector('#pg-editor'); const colors = document.querySelector('#pg-colors');
+        const rows = [...document.querySelectorAll('#pg-marks [data-line]')].map((mark) => {
+          const at = numbers.data.split('\\n').slice(0, mark.dataset.line - 1).join('\\n').length + (mark.dataset.line > 1 ? 1 : 0);
+          const range = document.createRange(); range.setStart(numbers, at); range.setEnd(numbers, at + mark.dataset.line.length);
+          const [a, b] = [range.getBoundingClientRect(), mark.getBoundingClientRect()];
+          return [range.toString() === mark.dataset.line, Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3];
+        });
+        const type = (node) => { const s = getComputedStyle(node); return [s.fontFamily, s.fontSize, s.lineHeight, s.paddingTop, s.paddingLeft, s.letterSpacing, s.tabSize].join(); };
+        return [rows.length > 3, rows.flat().every(Boolean), type(editor) === type(colors)];
+      })()`;
+      await put(page, `${PRESETS.vulnerable.content}\n${'// padding\n'.repeat(60)}`); // Long enough to scroll.
+      same('at the top', await page.eval(off), [true, true, true]);
+      await page.eval(`(() => { const e = document.querySelector('#pg-editor'); e.scrollTo(30, 120); })()`);
+      const moved = `(() => { const e = document.querySelector('#pg-editor'); const c = new DOMMatrix(getComputedStyle(document.querySelector('#pg-colors')).transform); return [e.scrollTop, e.scrollLeft].join() === [-c.f, -c.e].join() && e.scrollTop > 0; })()`;
+      same('text follows the scroll', await until(page, moved, true), true);
+      same('scrolled', await page.eval(off), [true, true, true]);
+      clean(page);
+    }
+  },
+
+  async 'a file with very many findings lists the first 200 and says so'(open) {
+    const page = await open({ ...DESKTOP, ...STILL });
+    const rules = Array.from({ length: 210 }, (_, i) => `match /c${i}/{id} { allow read: if true; }`).join('\n');
+    const text = `rules_version = '2';\nservice cloud.firestore {\nmatch /databases/{database}/documents {\n${rules}\n}\n}`;
+    const { findings, summary } = engine('rules', text);
+    same('sample', findings.length, 210);
+    await put(page, text);
+    const panel = await page.eval(readPanel);
+    same('cards', panel.cards.map((card) => card.line), findings.slice(0, 200).map((finding) => `Line ${finding.line}`));
+    same('counts', panel.counts.critical, String(summary.counts.critical));
+    same('note', await page.eval(`document.querySelector('#pg-findings > :last-child').textContent.startsWith('These are the first 200 of 210 findings.')`), true);
     clean(page);
   },
 
@@ -414,10 +453,14 @@ const CHECKS = {
   },
 };
 
+const site = await serve(new URL('../site', import.meta.url), process.argv[2] === '--serve' ? 8080 : 0);
+if (process.argv[2] === '--serve') {
+  console.log(`The site is at ${site.url}. Press Ctrl+C to stop.`);
+  await new Promise(() => {});
+}
 const wanted = process.argv[2];
 const chosen = Object.entries(CHECKS).filter(([name]) => !wanted || name.includes(wanted));
 if (chosen.length === 0) throw new Error(`No check is named "${wanted}"`);
-const site = await serve(new URL('../site', import.meta.url));
 const browser = await launch();
 const failures = [];
 const queue = [...chosen];
