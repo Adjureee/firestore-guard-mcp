@@ -102,8 +102,10 @@ const modeButtons = $$('[data-mode]');
 const presetButtons = $$('[data-preset]');
 
 const drafts = { rules: undefined, indexes: undefined };
-/** The last text the visitor typed or pasted, kept when an example replaces it. */
+/** The visitor's own text, kept when an example replaces it. */
 const typed = { rules: undefined, indexes: undefined };
+/** Whether an edit now changes the visitor's own text. An edit to an example must not replace it. */
+let editsOwnText = true;
 const ownButton = $('#pg-own');
 let mode = 'rules';
 let auditTimer;
@@ -142,7 +144,7 @@ function findingCard(finding) {
   if (finding.line !== undefined) {
     const jump = el('button', 'finding-line', `Line ${finding.line}`);
     jump.type = 'button';
-    jump.setAttribute('aria-label', `Go to line ${finding.line} in the editor`);
+    jump.setAttribute('aria-label', `Go to line ${finding.line} in the editor, ${finding.ruleId}`);
     jump.addEventListener('click', () => goToLine(finding.line));
     head.append(jump);
   }
@@ -198,6 +200,16 @@ function showCounts(counts) {
   }
 }
 
+/** The analyzer accepts any JSON object. One without these lists is some other file. */
+function isOtherJson(source) {
+  try {
+    const { indexes, fieldOverrides } = JSON.parse(source);
+    return indexes === undefined && fieldOverrides === undefined;
+  } catch {
+    return false; // The analyzer reports broken JSON itself.
+  }
+}
+
 /** Shows why there is no score. An old or a hollow score would read as "safe". */
 function showRefusal(title, detail, findings = []) {
   panel.dataset.state = 'refused';
@@ -242,12 +254,12 @@ function render() {
     return;
   }
   const { summary, findings } = report;
-  if (findings.some(({ ruleId }) => UNREADABLE.has(ruleId))) {
+  if (findings.some(({ ruleId }) => UNREADABLE.has(ruleId)) || (mode === 'indexes' && isOtherJson(source))) {
     showRefusal(
       `this is not a complete ${FILES[mode]} file`,
       mode === 'rules'
         ? 'Paste the whole file, with its service cloud.firestore block and every closing brace.'
-        : 'Paste the whole file, from the first brace to the last.',
+        : 'Paste the whole file, with its indexes or fieldOverrides list.',
       findings,
     );
     return;
@@ -283,6 +295,10 @@ function render() {
   speak(`Score ${summary.score} of 100, grade ${summary.grade}. ${plural(summary.total, 'finding')}.`);
 }
 
+function offerOwnText() {
+  ownButton.hidden = typed[mode] === undefined || typed[mode] === editor.value;
+}
+
 function show(nextMode, text, presetName) {
   clearTimeout(auditTimer);
   mode = nextMode;
@@ -294,7 +310,8 @@ function show(nextMode, text, presetName) {
   }
   editor.value = text;
   drafts[mode] = text;
-  ownButton.hidden = typed[mode] === undefined || typed[mode] === text;
+  editsOwnText = !text || typed[mode] === undefined || typed[mode] === text;
+  offerOwnText();
   editor.scrollTo(0, 0);
   render();
 }
@@ -332,11 +349,15 @@ for (const button of modeButtons) {
   });
 }
 
+editor.addEventListener('beforeinput', () => {
+  // Replacing the whole text starts a text of the visitor's own.
+  if (editor.selectionStart === 0 && editor.selectionEnd === editor.value.length) editsOwnText = true;
+});
 editor.addEventListener('input', () => {
   for (const button of presetButtons) button.setAttribute('aria-pressed', 'false');
   drafts[mode] = editor.value;
-  typed[mode] = editor.value;
-  ownButton.hidden = true;
+  if (editsOwnText && editor.value.trim()) typed[mode] = editor.value;
+  offerOwnText();
   // Small files re-audit at once. Large ones wait for a pause in typing.
   clearTimeout(auditTimer);
   if (editor.value.length < 20_000) render();
@@ -369,6 +390,13 @@ function codePane(target, source, side) {
   source.split('\n').forEach((text, index) => {
     lines[index].dataset.line = index + 1;
     if (text.trim() && !other.has(text)) lines[index].classList.add('is-changed');
+    // The indent is an element of its own, so that a phone can narrow it.
+    const indent = text.length - text.trimStart().length;
+    if (indent > 0) {
+      lines[index].style.setProperty('--indent', indent);
+      lines[index].firstChild.data = lines[index].firstChild.data.slice(indent);
+      lines[index].prepend(el('span', 'indent', ' '.repeat(indent)));
+    }
   });
   target.replaceChildren(...lines);
 }
@@ -385,7 +413,11 @@ function initHardening() {
   const buttons = before.findings.map((finding) => {
     const button = el('button', `fix-chip sev-${finding.severity}`, el('code', '', finding.ruleId), el('span', '', finding.title));
     button.type = 'button';
-    button.addEventListener('click', () => select(finding.ruleId));
+    button.addEventListener('click', () => {
+      select(finding.ruleId);
+      // On a phone the lines can be below the screen.
+      if (matchMedia('(max-width: 700px)').matches) $('.is-lit', root).scrollIntoView({ block: 'nearest' });
+    });
     button.dataset.rule = finding.ruleId;
     return button;
   });
