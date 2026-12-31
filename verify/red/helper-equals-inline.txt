@@ -1,0 +1,111 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/rules-properties.test.ts -t helper-equals-inline
+# defect: src/analyzers/conditions.ts:278 logic: && becomes ||
+# exit: 1
+# digest: 9efb62d4a9d0a054
+FAIL  helper-equals-inline. a planted defect made the check fail at src/analyzers/conditions.ts:278: logic: && becomes || (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/rules-properties.test.ts -t helper-equals-inline
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/rules-properties.test.ts (22 tests | 3 failed | 17 skipped) 463ms
+   ❯ helper-equals-inline: a helper call gives the same findings as its body written out (5)
+     × request.auth.uid == … 105ms
+     × request.auth != null && … == 'a' 38ms
+     × request.auth.token.admin == true || … != null 38ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rules-properties.test.ts > helper-equals-inline: a helper call gives the same findings as its body written out > request.auth.uid == …
+AssertionError: expected [ [ 'FS-RULE-010', 'medium', …(1) ] ] to deeply equal [ …(2) ]
+
+- Expected
++ Received
+
+  [
+    [
+-     "FS-RULE-004",
+-     "high",
+-     "Any signed-in user can perform update on /databases/{database}/documents/things/{id} without an ownership (`request.auth.uid == ...`) or role/claim check.",
+-   ],
+-   [
+      "FS-RULE-010",
+      "medium",
+      "Write rule (update) on /databases/{database}/documents/things/{id} does not validate field types (`is string`, `is int`, etc.) or size limits (`.size()`).",
+    ],
+  ]
+
+ ❯ tests/rules-properties.test.ts:116:46
+    114|         const viaLet = `function h(${param}) { let v = ${param}; retur…
+    115|         const nested = `${helper} function g(${param}) { return h(${pa…
+    116|         expect(summary(`h(${arg})`, helper)).toEqual(expected);
+       |                                              ^
+    117|         expect(summary(`h(${arg})`, viaLet)).toEqual(expected);
+    118|         expect(summary(`g(${arg})`, nested)).toEqual(expected);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/rules-properties.test.ts > helper-equals-inline: a helper call gives the same findings as its body written out > request.auth != null && … == 'a'
+AssertionError: expected [ …(2) ] to deeply equal [ [ 'FS-RULE-010', 'medium', …(1) ] ]
+
+- Expected
++ Received
+
+  [
+    [
++     "FS-RULE-004",
++     "high",
++     "Any signed-in user can perform update on /databases/{database}/documents/things/{id} without an ownership (`request.auth.uid == ...`) or role/claim check.",
++   ],
++   [
+      "FS-RULE-010",
+      "medium",
+      "Write rule (update) on /databases/{database}/documents/things/{id} does not validate field types (`is string`, `is int`, etc.) or size limits (`.size()`).",
+    ],
+  ]
+
+ ❯ tests/rules-properties.test.ts:116:46
+    114|         const viaLet = `function h(${param}) { let v = ${param}; retur…
+    115|         const nested = `${helper} function g(${param}) { return h(${pa…
+    116|         expect(summary(`h(${arg})`, helper)).toEqual(expected);
+       |                                              ^
+    117|         expect(summary(`h(${arg})`, viaLet)).toEqual(expected);
+    118|         expect(summary(`g(${arg})`, nested)).toEqual(expected);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/rules-properties.test.ts > helper-equals-inline: a helper call gives the same findings as its body written out > request.auth.token.admin == true || … != null
+AssertionError: expected [ [ 'FS-RULE-010', 'medium', …(1) ] ] to deeply equal [ …(2) ]
+
+- Expected
++ Received
+
+  [
+    [
+-     "FS-RULE-004",
+-     "high",
+-     "Any signed-in user can perform update on /databases/{database}/documents/things/{id} without an ownership (`request.auth.uid == ...`) or role/claim check. The `||` branch `request.auth.uid != null` is enough on its own.",
+-   ],
+-   [
+      "FS-RULE-010",
+      "medium",
+      "Write rule (update) on /databases/{database}/documents/things/{id} does not validate field types (`is string`, `is int`, etc.) or size limits (`.size()`).",
+    ],
+  ]
+
+ ❯ tests/rules-properties.test.ts:116:46
+    114|         const viaLet = `function h(${param}) { let v = ${param}; retur…
+    115|         const nested = `${helper} function g(${param}) { return h(${pa…
+    116|         expect(summary(`h(${arg})`, helper)).toEqual(expected);
+       |                                              ^
+    117|         expect(summary(`h(${arg})`, viaLet)).toEqual(expected);
+    118|         expect(summary(`g(${arg})`, nested)).toEqual(expected);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 2 passed | 17 skipped (22)
+   Start at  09:37:37
+   Duration  2.00s (transform 40%, tests 39%, import 18%, worker 2%)

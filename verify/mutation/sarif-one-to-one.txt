@@ -1,0 +1,41 @@
+$ npx vitest run tests/sarif.test.ts
+mutate sarif-one-to-one
+files src/formatters.ts, src/rule-catalog.ts
+planted 20 of 422 possible edits (sampled, seed 1, at most 20).
+killed    18. The check failed on a planted defect.
+survived  2. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     18 of 20 caught of the defects that ran, 90%.
+
+survivors. Each is a defect the check did not notice.
+  src/formatters.ts:57  word: 'note' becomes 'security'
+  src/formatters.ts:62  word: 'note' becomes 'security-severity'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  src/formatters.ts:57  word: 'note' becomes 'security'
+  killed    src/formatters.ts:60  word: 'warning' becomes 'security'. exit 1
+  killed    src/formatters.ts:61  word: 'note' becomes 'error'. exit 1
+  survived  src/formatters.ts:62  word: 'note' becomes 'security-severity'
+  killed    src/formatters.ts:123  number: 1 becomes 0. exit 1
+  killed    src/rule-catalog.ts:17  word: 'critical' becomes 'FS-RULE-005'. exit 1
+  killed    src/rule-catalog.ts:21  word: 'FS-RULE-003' becomes 'high'. exit 1
+  killed    src/rule-catalog.ts:37  word: 'high' becomes 'FS-RULE-002'. exit 1
+  killed    src/rule-catalog.ts:42  word: 'high' becomes 'FS-RULE-003'. exit 1
+  killed    src/rule-catalog.ts:47  word: 'medium' becomes 'critical'. exit 1
+  killed    src/rule-catalog.ts:61  word: 'FS-RULE-011' becomes 'FS-RULE-003'. exit 1
+  killed    src/rule-catalog.ts:72  word: 'low' becomes 'FS-RULE-002'. exit 1
+  killed    src/rule-catalog.ts:101  word: 'FS-IDX-003' becomes 'FS-RULE-004'. exit 1
+  killed    src/rule-catalog.ts:107  word: 'medium' becomes 'FS-RULE-002'. exit 1
+  killed    src/rule-catalog.ts:112  word: 'medium' becomes 'FS-RULE-004'. exit 1
+  killed    src/rule-catalog.ts:116  word: 'FS-IDX-006' becomes 'FS-RULE-004'. exit 1
+  killed    src/rule-catalog.ts:117  word: 'high' becomes 'FS-RULE-001'. exit 1
+  killed    src/rule-catalog.ts:117  word: 'high' becomes 'FS-RULE-002'. exit 1
+  killed    src/rule-catalog.ts:127  word: 'low' becomes 'FS-RULE-002'. exit 1
+  killed    src/rule-catalog.ts:132  word: 'high' becomes 'FS-RULE-001'. exit 1

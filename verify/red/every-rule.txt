@@ -1,0 +1,56 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/rules-analyzer.test.ts tests/rules-bypass.test.ts tests/rules-properties.test.ts
+# defect: src/analyzers/conditions.ts:91 word: 'name' becomes 'email_verified'
+# exit: 1
+# digest: 931b85b5fc0240f8
+FAIL  every-rule. a planted defect made the check fail at src/analyzers/conditions.ts:91: word: 'name' becomes 'email_verified' (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/rules-analyzer.test.ts tests/rules-bypass.test.ts tests/rules-properties.test.ts
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/rules-bypass.test.ts (233 tests | 2 failed) 12346ms
+   ❯ conditions that never prove who the caller is (75)
+     × does not count the claim `name`, which every token has 60ms
+     × flags a test that every signed-in user passes: `postId.matches(request.auth.token.name)` 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rules-bypass.test.ts > conditions that never prove who the caller is > does not count the claim `name`, which every token has
+AssertionError: expected [] to deeply equal [ 'FS-RULE-004' ]
+
+- Expected
++ Received
+
+- [
+-   "FS-RULE-004",
+- ]
++ []
+
+ ❯ tests/rules-bypass.test.ts:257:57
+    255|     (claim) => {
+    256|       for (const condition of [`request.auth.token.${claim} == 'a'`, `…
+    257|         expect(check(`allow delete: if ${condition};`)).toEqual(['FS-R…
+       |                                                         ^
+    258|       }
+    259|     },
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/rules-bypass.test.ts > conditions that never prove who the caller is > flags a test that every signed-in user passes: `postId.matches(request.auth.token.name)`
+AssertionError: expected [] to include 'FS-RULE-004'
+ ❯ tests/rules-bypass.test.ts:332:53
+    330|     "request.auth.uid.matches('.*')",
+    331|   ])('flags a test that every signed-in user passes: `%s`', (condition…
+    332|     expect(check(`allow delete: if ${condition};`)).toContain('FS-RULE…
+       |                                                     ^
+    333|   });
+    334|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  2 failed | 280 passed (282)
+   Start at  10:12:03
+   Duration  22.53s (tests 94%, transform 3%, import 3%)

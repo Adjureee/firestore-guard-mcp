@@ -1,0 +1,46 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/sarif.test.ts
+# defect: src/formatters.ts:60 word: 'warning' becomes 'security'
+# exit: 1
+# digest: 6fcf09e1732dc559
+FAIL  sarif-one-to-one. a planted defect made the check fail at src/formatters.ts:60: word: 'warning' becomes 'security' (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/sarif.test.ts
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/sarif.test.ts (9 tests | 1 failed) 104ms
+   ❯ formatSarif (7)
+     × maps severities to levels 37ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/sarif.test.ts > formatSarif > maps severities to levels
+AssertionError: expected { critical: 'error', …(3) } to deeply equal { critical: 'error', …(3) }
+
+- Expected
++ Received
+
+  {
+    "critical": "error",
+    "high": "error",
+    "low": "note",
+-   "medium": "warning",
++   "medium": "security",
+  }
+
+ ❯ tests/sarif.test.ts:94:40
+     92|   it('maps severities to levels', () => {
+     93|     const levels = new Map(parse(formatSarif(projectReport, BASE)).res…
+     94|     expect(Object.fromEntries(levels)).toEqual({ critical: 'error', hi…
+       |                                        ^
+     95|   });
+     96|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 8 passed (9)
+   Start at  09:40:05
+   Duration  1.69s (transform 67%, import 19%, tests 11%, worker 3%)

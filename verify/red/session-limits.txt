@@ -1,0 +1,46 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/mcp-and-cli.test.ts -t MCP
+# defect: src/mcp/server.ts:18 boolean: true becomes false
+# exit: 1
+# digest: a94e4303ae7271f2
+FAIL  session-limits. a planted defect made the check fail at src/mcp/server.ts:18: boolean: true becomes false (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/mcp-and-cli.test.ts -t MCP
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/mcp-and-cli.test.ts (18 tests | 1 failed | 9 skipped) 358ms
+   ❯ MCP server tools (2)
+     × registers and executes audit_firestore_rules, audit_firestore_indexes, and audit_firestore_project 167ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/mcp-and-cli.test.ts > MCP server tools > registers and executes audit_firestore_rules, audit_firestore_indexes, and audit_firestore_project
+AssertionError: expected { readOnlyHint: false, …(3) } to deeply equal { readOnlyHint: true, …(3) }
+
+- Expected
++ Received
+
+  {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+-   "readOnlyHint": true,
++   "readOnlyHint": false,
+  }
+
+ ❯ tests/mcp-and-cli.test.ts:63:34
+     61|       expect(toolNames).toContain('audit_firestore_project');
+     62|       for (const tool of tools) {
+     63|         expect(tool.annotations).toEqual({
+       |                                  ^
+     64|           readOnlyHint: true,
+     65|           destructiveHint: false,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 8 passed | 9 skipped (18)
+   Start at  09:40:48
+   Duration  3.80s (import 80%, tests 12%, transform 8%, worker 1%)

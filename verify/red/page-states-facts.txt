@@ -1,0 +1,44 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/site.test.ts
+# defect: site/samples.js:82 word: 'orders' becomes 'status'
+# exit: 1
+# digest: ed21e1f4c5b9a80f
+FAIL  page-states-facts. a planted defect made the check fail at site/samples.js:82: word: 'orders' becomes 'status' (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/site.test.ts
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/site.test.ts (14 tests | 1 failed) 730ms
+   ❯ site/samples.js (3)
+     × gives each preset the result its button promises 112ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/site.test.ts > site/samples.js > gives each preset the result its button promises
+AssertionError: expected [ 'FS-IDX-005', 'FS-IDX-008' ] to deeply equal [ 'FS-IDX-004', 'FS-IDX-005', …(1) ]
+
+- Expected
++ Received
+
+  [
+-   "FS-IDX-004",
+    "FS-IDX-005",
+    "FS-IDX-008",
+  ]
+
+ ❯ tests/site.test.ts:212:39
+    210|     expect(audit(PRESETS.vulnerable).summary).toMatchObject({ score: 0…
+    211|     expect(audit(PRESETS.hardened)).toMatchObject({ findings: [], summ…
+    212|     expect(listed(PRESETS.redundant)).toEqual(['FS-IDX-004', 'FS-IDX-0…
+       |                                       ^
+    213|     expect(audit(PRESETS.redundant).summary).toMatchObject({ score: 81…
+    214|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 13 passed (14)
+   Start at  11:15:28
+   Duration  4.67s (import 64%, tests 20%, transform 16%, worker 1%)

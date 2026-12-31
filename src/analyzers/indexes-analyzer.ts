@@ -68,12 +68,13 @@ export function auditFirestoreIndexes(indexesContent: string, filePath?: string)
     return {
       target: 'indexes',
       filePath,
-      summary: summarizeFindings(findings),
+      summary: summarizeFindings(findings, false),
       findings,
     };
   }
 
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  // Another JSON file, such as firebase.json, has neither list.
+  if (!parsed || typeof parsed !== 'object' || !('indexes' in parsed || 'fieldOverrides' in parsed)) {
     findings.push({
       ruleId: 'FS-IDX-001',
       severity: 'critical',
@@ -85,7 +86,7 @@ export function auditFirestoreIndexes(indexesContent: string, filePath?: string)
     return {
       target: 'indexes',
       filePath,
-      summary: summarizeFindings(findings),
+      summary: summarizeFindings(findings, false),
       findings,
     };
   }
@@ -459,7 +460,7 @@ export function auditFirestoreIndexes(indexesContent: string, filePath?: string)
   return {
     target: 'indexes',
     filePath,
-    summary: summarizeFindings(sorted),
+    summary: summarizeFindings(sorted, !sorted.some((finding) => finding.ruleId === 'FS-IDX-001')),
     findings: sorted,
   };
 }

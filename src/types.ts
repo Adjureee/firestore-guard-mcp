@@ -23,8 +23,10 @@ export interface SeverityCounts {
 }
 
 export interface AuditSummary {
-  score: number;
-  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  /** 0 to 100, or null when a file is incomplete or not a Firestore file. What was not read cannot be scored. */
+  score: number | null;
+  /** Null exactly when the score is null. */
+  grade: 'A' | 'B' | 'C' | 'D' | 'F' | null;
   total: number;
   counts: SeverityCounts;
 }
@@ -43,4 +45,6 @@ export interface ProjectAuditReport extends AuditReport {
   indexesFile?: string;
   rulesReport?: AuditReport;
   indexesReport?: AuditReport;
+  /** What this audit left out, such as a second database. */
+  notes?: string[];
 }
