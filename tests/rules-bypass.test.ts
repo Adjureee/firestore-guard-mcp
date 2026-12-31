@@ -664,11 +664,21 @@ describe('hostile input', () => {
     { length: 19 },
     (_, i) => `function f${i + 1}(a) { return f${i}(a) || f${i}(a); }`,
   ).join('\n');
+  const remove = (condition: string) => `match /a/{x} { allow delete: if ${condition}; }`;
+  // Every mix of claims, locks and other checks, so the number of distinct ways in grows as far as it can.
+  const claims = ['a', 'b', 'c', 'd'].flatMap((f) => [
+    `request.auth.uid == request.resource.data.${f}`,
+    `request.resource.data.${f} == resource.data.${f}`,
+  ]);
+  const checks = ['request.auth.token.email == x', 'request.auth.token.email_verified', 'x.diff(y)', 'resource.data.z'];
 
   it.each([
     ['a long path segment', `match /${'a'.repeat(200_000)} ;`, ''],
     ['deep parentheses', `match /a/{x} { allow read: if ${'('.repeat(50_000)}true${')'.repeat(50_000)}; }`, ''],
     ['whitespace after allow', `match /a/{x} { allow ${' '.repeat(200_000)}}`, ''],
+    ['nested lookups', remove(`request.auth != null && ${'get('.repeat(25_000)}x${')'.repeat(25_000)}`), ''],
+    ['a path with many variables', remove(`!exists(${'/documents/$(a.b)'.repeat(10_000)}/$(request.auth.uid))`), ''],
+    ['many kinds of ways in', remove(Array(300).fill(`(${[...claims, ...checks].join(' || ')})`).join(' && ')), ''],
     ['helpers that double 19 times', 'match /a/{x} { allow read: if f19(1); }', `${doublingHelpers} function f0(a) { return a; }`],
   ])(
     'finishes and does not score 100 on %s',
