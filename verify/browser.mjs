@@ -29,6 +29,7 @@ export function serve(root) {
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
 }
 
+/** Starts a hidden browser with an empty profile. Closing it removes both. */
 export async function launch() {
   const path = BROWSERS.find((candidate) => candidate && existsSync(candidate));
   if (!path) throw new Error('No Edge or Chrome found. Set BROWSER_PATH to one.');
@@ -76,7 +77,8 @@ export async function launch() {
         return r.result.value;
       },
       async click(selector) {
-        const p = await api.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const b = e.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, ok: !!hit && (e === hit || e.contains(hit)), hit: hit?.outerHTML.slice(0, 90) }; })()`);
+        // Aims only when the target has stopped moving, so smooth scrolling cannot carry it away.
+        const p = await api.eval(`(async () => { const e = document.querySelector(${JSON.stringify(selector)}); const frame = () => ${noScript ? 'null' : 'new Promise(requestAnimationFrame)'}; for (let last, still = 0; still < 3; ) { e.scrollIntoView({ block: 'center', behavior: 'instant' }); await frame(); const { x, y } = e.getBoundingClientRect(); still = last === x + ',' + y ? still + 1 : 0; last = x + ',' + y; } const b = e.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, ok: !!hit && (e === hit || e.contains(hit)), hit: hit?.outerHTML.slice(0, 90) }; })()`);
         if (!p.ok) throw new Error(`${selector} is covered by ${p.hit}`);
         for (const type of ['mousePressed', 'mouseReleased']) await s('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
       },
