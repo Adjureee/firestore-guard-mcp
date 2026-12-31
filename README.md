@@ -1,5 +1,6 @@
 # firestore-guard-mcp
 
+[![npm](https://img.shields.io/npm/v/firestore-guard-mcp)](https://www.npmjs.com/package/firestore-guard-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -55,38 +56,39 @@ Score: 47/100 (Grade F) | Total: 3 (critical: 1, high: 1, medium: 1, low: 0, inf
 
 ## Quick Start Guide
 
-### 1. Clone & Build (from source)
+### 1. Check That It Runs
+
+There is nothing to set up. You need Node.js 20 or later, and `npx` downloads the [npm package](https://www.npmjs.com/package/firestore-guard-mcp) the first time. The audit itself makes no network calls.
 
 ```bash
-git clone https://github.com/Adjureee/firestore-guard-mcp.git
-cd firestore-guard-mcp
-npm install
-npm run build
+npx -y firestore-guard-mcp --version
 ```
+
+To run it from source instead, see [Development](#development).
 
 ### 2. Run Your First Audit (CLI)
 
 **Audit an entire Firebase project** (auto-discovers `firebase.json` or default `firestore.rules` & `firestore.indexes.json`):
 
 ```bash
-node ./dist/cli/index.js audit /path/to/your-firebase-project
+npx -y firestore-guard-mcp audit /path/to/your-firebase-project
 ```
 
 **Audit a single file:**
 
 ```bash
 # Audit security rules
-node ./dist/cli/index.js rules ./firestore.rules
+npx -y firestore-guard-mcp rules ./firestore.rules
 
 # Audit composite indexes & field overrides
-node ./dist/cli/index.js indexes ./firestore.indexes.json
+npx -y firestore-guard-mcp indexes ./firestore.indexes.json
 ```
 
 **Use in CI pipelines** (returns exit code `1` if any finding meets or exceeds `--fail-on`):
 
 ```bash
 # Fail the build on any high or critical issue, output JSON for tooling
-node ./dist/cli/index.js audit . --fail-on high --json
+npx -y firestore-guard-mcp audit . --fail-on high --json
 ```
 
 **Show findings in GitHub code scanning and on pull requests** with SARIF output:
@@ -102,18 +104,14 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v6
-      - name: Build firestore-guard-mcp
-        run: |
-          git clone https://github.com/Adjureee/firestore-guard-mcp.git "$RUNNER_TEMP/guard"
-          cd "$RUNNER_TEMP/guard" && npm ci && npm run build
-      - run: node "$RUNNER_TEMP/guard/dist/cli/index.js" audit . --format sarif --fail-on high > firestore-guard.sarif
+      - run: npx -y firestore-guard-mcp@2 audit . --format sarif --fail-on high > firestore-guard.sarif
       - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: firestore-guard.sarif
 ```
 
-To pin a version, add `git checkout <commit>` after `cd`. Run the audit from the repository root, because GitHub matches file paths against that folder. Index findings have no line number, so they appear on line 1.
+`@2` keeps the job on version 2, so a later major version cannot break it. To pin one exact version, write `@2.0.0`. Run the audit from the repository root, because GitHub matches file paths against that folder. Index findings have no line number, so they appear on line 1.
 
 #### CLI Reference
 
@@ -152,7 +150,7 @@ It also has one MCP prompt:
 #### Claude Code
 
 ```bash
-claude mcp add firestore-guard -- node /absolute/path/to/firestore-guard-mcp/dist/cli/index.js serve
+claude mcp add firestore-guard -- npx -y firestore-guard-mcp serve
 ```
 
 #### Claude Desktop / Cursor / Windsurf / Antigravity
@@ -163,8 +161,8 @@ Add to your MCP configuration file (e.g., `claude_desktop_config.json` or `.curs
 {
   "mcpServers": {
     "firestore-guard": {
-      "command": "node",
-      "args": ["/absolute/path/to/firestore-guard-mcp/dist/cli/index.js", "serve"]
+      "command": "npx",
+      "args": ["-y", "firestore-guard-mcp", "serve"]
     }
   }
 }
@@ -177,6 +175,10 @@ Once connected, ask your AI assistant:
 ---
 
 ### 4. Programmatic TypeScript / Node.js API
+
+```bash
+npm install firestore-guard-mcp
+```
 
 ```ts
 import {
@@ -283,6 +285,17 @@ A file that could not be read in full is **not graded**, because a score would o
 ---
 
 ## Development
+
+Build it from source:
+
+```bash
+git clone https://github.com/Adjureee/firestore-guard-mcp.git
+cd firestore-guard-mcp
+npm install
+npm run build
+```
+
+Then use `node` with the path to `dist/cli/index.js` in place of `npx -y firestore-guard-mcp`.
 
 ```bash
 npm run typecheck   # TypeScript strict typecheck (tsc --noEmit)

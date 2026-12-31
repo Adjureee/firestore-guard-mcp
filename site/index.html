@@ -432,11 +432,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v6
-      - name: Build firestore-guard-mcp
-        run: |
-          git clone https://github.com/Adjureee/firestore-guard-mcp.git "$RUNNER_TEMP/guard"
-          cd "$RUNNER_TEMP/guard" &amp;&amp; npm ci &amp;&amp; npm run build
-      - run: node "$RUNNER_TEMP/guard/dist/cli/index.js" audit . --format sarif --fail-on high &gt; firestore-guard.sarif
+      - run: npx -y firestore-guard-mcp@2 audit . --format sarif --fail-on high &gt; firestore-guard.sarif
       - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:

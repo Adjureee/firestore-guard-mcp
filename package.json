@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Adjureee/firestore-guard-mcp.git"
+    "url": "git+https://github.com/Adjureee/firestore-guard-mcp.git"
   },
   "homepage": "https://firestore-guard-mcp.vercel.app/",
   "bugs": {
@@ -13,7 +13,7 @@
   },
   "type": "module",
   "bin": {
-    "firestore-guard-mcp": "./dist/cli/index.js"
+    "firestore-guard-mcp": "dist/cli/index.js"
   },
   "exports": {
     ".": {
