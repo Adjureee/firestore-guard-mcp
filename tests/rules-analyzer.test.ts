@@ -153,3 +153,91 @@ service cloud.firestore {
     expect(report.findings.map((f) => f.ruleId)).toContain('FS-RULE-014');
   });
 });
+
+describe('every rule reports its pattern on the right line and stays quiet on the fix', () => {
+  const owner = 'request.auth.uid == userId';
+  const typed = 'request.resource.data.name is string';
+  const lookup = (id: string) => `exists(/databases/$(database)/documents/x/${id})`;
+  const audit = (allows: string, path = '/users/{userId}') =>
+    auditFirestoreRules(`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match ${path} {
+      ${allows}
+    }
+  }
+}`).findings.map((f) => `${f.ruleId} ${f.severity} ${f.line}`);
+
+  it.each<[string, string, string, string?]>([
+    ['FS-RULE-001 critical 5', 'allow read;', 'allow get: if false;'],
+    ['FS-RULE-002 critical 5', 'allow write: if resource.data.a == 1;', `allow write: if ${owner};`, '/{doc=**}'],
+    ['FS-RULE-004 high 5', `allow delete: if request.auth != null;`, `allow delete: if ${owner};`],
+    [
+      'FS-RULE-005 high 5',
+      "allow get: if request.auth.token.email == 'a@b.c';",
+      "allow get: if request.auth.token.email == 'a@b.c' && request.auth.token.email_verified;",
+    ],
+    [
+      'FS-RULE-006 high 6',
+      `allow create: if ${owner} && ${typed};\n      allow update: if ${owner};`,
+      `allow create: if ${owner} && ${typed};\n      allow update: if ${owner} && ${typed};`,
+    ],
+    [
+      'FS-RULE-007 high 5',
+      `allow update: if ${owner} && ${typed} && request.resource.data.role == 'member';`,
+      `allow update: if ${owner} && ${typed} && request.resource.data.role == resource.data.role && resource.data.role == request.resource.data.role;`,
+    ],
+    [
+      'FS-RULE-007 high 6',
+      `allow create: if ${owner} && ${typed} && request.resource.data.tier == 'free';\n      allow update: if ${owner} && ${typed};`,
+      `allow create: if ${owner} && ${typed} && request.resource.data.tier == 'free';\n      allow update: if ${owner} && ${typed} && request.resource.data.tier == resource.data.tier;`,
+    ],
+    [
+      'FS-RULE-008 medium 5',
+      "allow update: if request.auth != null && request.resource.data.keys().hasOnly(['a']);",
+      `allow update: if ${owner} && request.resource.data.keys().hasOnly(['a']);`,
+    ],
+    ['FS-RULE-009 medium 5', 'allow list: if request.auth != null;', `allow list: if ${owner};`],
+    ['FS-RULE-010 medium 5', `allow create: if ${owner};`, `allow create: if ${owner} && ${typed};`],
+    ['FS-RULE-010 medium 5', `allow update: if ${owner};`, `allow delete: if ${owner};`],
+    [
+      'FS-RULE-011 medium 5',
+      'allow get: if request.time < timestamp.date(2020, 1, 1);',
+      'allow get: if request.time > timestamp.date(2020, 1, 1);',
+    ],
+    [
+      'FS-RULE-012 low 5',
+      `allow get: if ${lookup('1')} && ${lookup('2')} && ${lookup('3')};`,
+      `allow get: if ${lookup('1')} && ${lookup('2')} && ${lookup('1')};`,
+    ],
+    ['FS-RULE-012 low 5', `allow list: if ${lookup('1')};`, `allow get: if ${lookup('1')};`],
+    [
+      'FS-RULE-013 low 5',
+      `allow write: if ${owner} && ${typed};`,
+      `allow create, update, delete: if ${owner} && ${typed};`,
+    ],
+    ['FS-RULE-015 high 5', 'allow create: if request.auth != null;', `allow create: if ${owner};`],
+    ['FS-RULE-016 high 5', 'allow get if true;', `allow get: if ${owner};`],
+  ])('%s: %s', (expected, trigger, fixed, path) => {
+    expect(audit(trigger, path)).toContain(expected);
+    const ruleId = expected.split(' ')[0]!;
+    expect(audit(fixed, path).filter((f) => f.startsWith(ruleId))).toEqual([]);
+  });
+
+  it('says whether a time-bomb rule has expired', () => {
+    const titleFor = (year: number) =>
+      auditFirestoreRules(`rules_version = '2';
+service cloud.firestore { match /databases/{database}/documents { match /a/{b} {
+  allow get: if request.time < timestamp.date(${year}, 1, 1); } } }`).findings[0]?.title;
+    expect(titleFor(2020)).toContain('Expired');
+    expect(titleFor(9999)).toContain('Temporary');
+  });
+
+  it('reports rules_version problems on the line that has them', () => {
+    const body = 'service cloud.firestore { match /databases/{database}/documents { } }';
+    const find = (rules: string) => auditFirestoreRules(rules).findings.map((f) => `${f.ruleId} ${f.line}`);
+    expect(find(body)).toEqual(['FS-RULE-003 1']);
+    expect(find(`// header\n\nrules_version = '1';\n${body}`)).toEqual(['FS-RULE-003 3']);
+    expect(find("rules_version = '2';")).toEqual(['FS-RULE-014 1']);
+  });
+});

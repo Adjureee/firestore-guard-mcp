@@ -337,7 +337,10 @@ function parseFirestoreRules(source: string): ParsedRules {
     }
   };
 
-  parseBlock(0, clean.length, '', { functions: new Map(), parent: null });
+  const root: FunctionScope = { functions: new Map(), parent: null };
+  // The built-in `debug(value)` returns its argument.
+  root.functions.set('debug', { params: ['value'], lets: [], returns: 'value', scope: root });
+  parseBlock(0, clean.length, '', root);
 
   const versionMatch = /rules_version\s*=\s*['"]([0-9]+)['"]\s*;/.exec(clean);
   return {

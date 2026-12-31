@@ -1,0 +1,169 @@
+mutate --all
+6 of 10 properties measured in 6 runs. Properties with the same command, the same covered code and the same level are one run.
+4 waived properties have no code to measure.
+
+From the weakest check to the strongest.
+score  killed  survived  planted  properties
+  10%       2        18       20  no-false-pass
+  10%       2        18       20  helper-equals-inline
+  10%       2        18       20  hostile-input-ends
+  20%       4        16       20  exact-suppression
+  70%      14         6       20  session-limits
+  90%      18         2       20  sarif-one-to-one
+
+run 1 of 6. 1 property: no-false-pass
+$ npx vitest run tests/rules-properties.test.ts -t no-false-pass
+mutate no-false-pass
+files src/analyzers/conditions.ts, src/analyzers/rules-analyzer.ts
+planted 20 of 2282 possible edits (sampled, seed 1, at most 20).
+killed    2. The check failed on a planted defect.
+survived  18. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     2 of 20 caught of the defects that ran, 10%.
+
+survivors. Each is a defect the check did not notice.
+  src/analyzers/conditions.ts:82  word: 'iss' becomes 'email_verified'
+  src/analyzers/conditions.ts:278  logic: && becomes ||
+  src/analyzers/conditions.ts:289  number: 1 becomes 0
+  src/analyzers/conditions.ts:349  word: 'test' becomes 'firebase'
+  src/analyzers/conditions.ts:351  word: 'and' becomes 'name'
+  src/analyzers/conditions.ts:391  condition: question === -1 becomes true
+  src/analyzers/conditions.ts:393  number: 1 becomes 0
+  src/analyzers/rules-analyzer.ts:94  word: 'ownerId' becomes 'accounts'
+  src/analyzers/rules-analyzer.ts:114  condition: inSingle becomes true
+  src/analyzers/rules-analyzer.ts:262  operand: delete closeBrace === undefined ||
+  src/analyzers/rules-analyzer.ts:591  condition: findWay(ways, Check.EMAIL, Check.EMAIL_VERIFIED) !== undefined becomes true
+  src/analyzers/rules-analyzer.ts:672  condition: !unconditional && allow.operations.some((op) => op === 'create' || op === 'update' || op ===... becomes true
+  src/analyzers/rules-analyzer.ts:674  word: 'write' becomes 'user'
+  src/analyzers/rules-analyzer.ts:737  word: 'rules' becomes 'orders'
+  src/analyzers/rules-analyzer.ts:777  word: 'low' becomes 'user'
+  src/analyzers/rules-analyzer.ts:791  condition: createExpanded && updateExpanded becomes true
+  src/analyzers/rules-analyzer.ts:794  condition: createValidates && !updateValidates becomes false
+  src/analyzers/rules-analyzer.ts:822  word: 'rules' becomes 'profiles'
+
+run 2 of 6. 1 property: helper-equals-inline
+$ npx vitest run tests/rules-properties.test.ts -t helper-equals-inline
+mutate helper-equals-inline
+files src/analyzers/conditions.ts, src/analyzers/rules-analyzer.ts
+planted 20 of 2282 possible edits (sampled, seed 1, at most 20).
+killed    2. The check failed on a planted defect.
+survived  18. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     2 of 20 caught of the defects that ran, 10%.
+
+survivors. Each is a defect the check did not notice.
+  src/analyzers/conditions.ts:82  word: 'iss' becomes 'email_verified'
+  src/analyzers/conditions.ts:289  number: 1 becomes 0
+  src/analyzers/conditions.ts:349  word: 'test' becomes 'firebase'
+  src/analyzers/conditions.ts:351  word: 'and' becomes 'name'
+  src/analyzers/conditions.ts:391  condition: question === -1 becomes true
+  src/analyzers/conditions.ts:393  number: 1 becomes 0
+  src/analyzers/conditions.ts:602  compare: !== becomes ===
+  src/analyzers/rules-analyzer.ts:94  word: 'ownerId' becomes 'accounts'
+  src/analyzers/rules-analyzer.ts:114  condition: inSingle becomes true
+  src/analyzers/rules-analyzer.ts:262  operand: delete closeBrace === undefined ||
+  src/analyzers/rules-analyzer.ts:591  condition: findWay(ways, Check.EMAIL, Check.EMAIL_VERIFIED) !== undefined becomes true
+  src/analyzers/rules-analyzer.ts:672  condition: !unconditional && allow.operations.some((op) => op === 'create' || op === 'update' || op ===... becomes true
+  src/analyzers/rules-analyzer.ts:674  word: 'write' becomes 'user'
+  src/analyzers/rules-analyzer.ts:737  word: 'rules' becomes 'orders'
+  src/analyzers/rules-analyzer.ts:777  word: 'low' becomes 'user'
+  src/analyzers/rules-analyzer.ts:791  condition: createExpanded && updateExpanded becomes true
+  src/analyzers/rules-analyzer.ts:794  condition: createValidates && !updateValidates becomes false
+  src/analyzers/rules-analyzer.ts:822  word: 'rules' becomes 'profiles'
+
+run 3 of 6. 1 property: exact-suppression
+$ npx vitest run tests/rules-properties.test.ts tests/rules-bypass.test.ts -t "suppression|disable-next-line"
+mutate exact-suppression
+files src/analyzers/conditions.ts, src/analyzers/rules-analyzer.ts
+planted 20 of 2282 possible edits (sampled, seed 1, at most 20).
+killed    4. The check failed on a planted defect.
+survived  16. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     4 of 20 caught of the defects that ran, 20%.
+
+survivors. Each is a defect the check did not notice.
+  src/analyzers/conditions.ts:82  word: 'iss' becomes 'email_verified'
+  src/analyzers/conditions.ts:278  logic: && becomes ||
+  src/analyzers/conditions.ts:289  number: 1 becomes 0
+  src/analyzers/conditions.ts:349  word: 'test' becomes 'firebase'
+  src/analyzers/conditions.ts:351  word: 'and' becomes 'name'
+  src/analyzers/conditions.ts:391  condition: question === -1 becomes true
+  src/analyzers/conditions.ts:393  number: 1 becomes 0
+  src/analyzers/conditions.ts:407  condition: !(isOp(from, '(') && brackets.get(from) === to - 1) becomes true
+  src/analyzers/conditions.ts:602  compare: !== becomes ===
+  src/analyzers/rules-analyzer.ts:94  word: 'ownerId' becomes 'accounts'
+  src/analyzers/rules-analyzer.ts:262  operand: delete closeBrace === undefined ||
+  src/analyzers/rules-analyzer.ts:674  word: 'write' becomes 'user'
+  src/analyzers/rules-analyzer.ts:737  word: 'rules' becomes 'orders'
+  src/analyzers/rules-analyzer.ts:791  condition: createExpanded && updateExpanded becomes true
+  src/analyzers/rules-analyzer.ts:794  condition: createValidates && !updateValidates becomes false
+  src/analyzers/rules-analyzer.ts:822  word: 'rules' becomes 'profiles'
+
+run 4 of 6. 1 property: hostile-input-ends
+$ npx vitest run tests/rules-bypass.test.ts -t hostile
+mutate hostile-input-ends
+files src/analyzers/conditions.ts, src/analyzers/rules-analyzer.ts
+planted 20 of 2282 possible edits (sampled, seed 1, at most 20).
+killed    2. The check failed on a planted defect.
+survived  18. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     2 of 20 caught of the defects that ran, 10%.
+
+survivors. Each is a defect the check did not notice.
+  src/analyzers/conditions.ts:82  word: 'iss' becomes 'email_verified'
+  src/analyzers/conditions.ts:289  number: 1 becomes 0
+  src/analyzers/conditions.ts:349  word: 'test' becomes 'firebase'
+  src/analyzers/conditions.ts:351  word: 'and' becomes 'name'
+  src/analyzers/conditions.ts:391  condition: question === -1 becomes true
+  src/analyzers/conditions.ts:393  number: 1 becomes 0
+  src/analyzers/conditions.ts:602  compare: !== becomes ===
+  src/analyzers/rules-analyzer.ts:94  word: 'ownerId' becomes 'accounts'
+  src/analyzers/rules-analyzer.ts:114  condition: inSingle becomes true
+  src/analyzers/rules-analyzer.ts:262  operand: delete closeBrace === undefined ||
+  src/analyzers/rules-analyzer.ts:591  condition: findWay(ways, Check.EMAIL, Check.EMAIL_VERIFIED) !== undefined becomes true
+  src/analyzers/rules-analyzer.ts:672  condition: !unconditional && allow.operations.some((op) => op === 'create' || op === 'update' || op ===... becomes true
+  src/analyzers/rules-analyzer.ts:674  word: 'write' becomes 'user'
+  src/analyzers/rules-analyzer.ts:737  word: 'rules' becomes 'orders'
+  src/analyzers/rules-analyzer.ts:777  word: 'low' becomes 'user'
+  src/analyzers/rules-analyzer.ts:791  condition: createExpanded && updateExpanded becomes true
+  src/analyzers/rules-analyzer.ts:794  condition: createValidates && !updateValidates becomes false
+  src/analyzers/rules-analyzer.ts:822  word: 'rules' becomes 'profiles'
+
+run 5 of 6. 1 property: sarif-one-to-one
+$ npx vitest run tests/sarif.test.ts
+mutate sarif-one-to-one
+files src/formatters.ts, src/rule-catalog.ts
+planted 20 of 422 possible edits (sampled, seed 1, at most 20).
+killed    18. The check failed on a planted defect.
+survived  2. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     18 of 20 caught of the defects that ran, 90%.
+
+survivors. Each is a defect the check did not notice.
+  src/formatters.ts:57  word: 'note' becomes 'security'
+  src/formatters.ts:62  word: 'note' becomes 'security-severity'
+
+run 6 of 6. 1 property: session-limits
+$ npx vitest run tests/mcp-and-cli.test.ts -t MCP
+mutate session-limits
+files src/mcp/server.ts
+planted 20 of 136 possible edits (sampled, seed 1, at most 20).
+killed    14. The check failed on a planted defect.
+survived  6. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     14 of 20 caught of the defects that ran, 70%.
+
+survivors. Each is a defect the check did not notice.
+  src/mcp/server.ts:34  number: 0 becomes 1
+  src/mcp/server.ts:104  condition: !filePath becomes true
+  src/mcp/server.ts:104  condition: !filePath becomes false
+  src/mcp/server.ts:108  word: 'utf8' becomes 'audit_firestore_rules'
+  src/mcp/server.ts:159  word: 'utf8' becomes 'audit_firestore_indexes'
+  src/mcp/server.ts:171  number: 2 becomes 3
+
+next. Read the survivors, the weakest check first. For each one that is a gap in the check, add a case that fails with that defect in, then run this again. --min <percent> makes a score under it exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.

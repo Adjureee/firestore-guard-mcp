@@ -16,3 +16,9 @@ ts	id	event	commit	hash	note	result
 2026-12-31T01:35:35Z	hostile-input-ends	run	a8096a0	12d66ba5b08a46ee	exit 0, 8 s	holds
 2026-12-31T01:35:44Z	sarif-one-to-one	run	a8096a0	80255cdfcdadb1ae	exit 0, 4.6 s	holds
 2026-12-31T01:35:50Z	session-limits	run	a8096a0	658731e0939d570b	exit 0, 6.9 s	holds
+2026-12-31T01:37:23Z	no-false-pass	mutate	8eb757b	12d66ba5b08a46ee	killed 2, survived 18, invalid 0. 20 planted of 2282 possible, seed 1. Report in verify/mutation/no-false-pass.txt	killed 2 of 20
+2026-12-31T01:38:02Z	helper-equals-inline	mutate	8eb757b	12d66ba5b08a46ee	killed 2, survived 18, invalid 0. 20 planted of 2282 possible, seed 1. Report in verify/mutation/helper-equals-inline.txt	killed 2 of 20
+2026-12-31T01:38:46Z	exact-suppression	mutate	8eb757b	12d66ba5b08a46ee	killed 4, survived 16, invalid 0. 20 planted of 2282 possible, seed 1. Report in verify/mutation/exact-suppression.txt	killed 4 of 20
+2026-12-31T01:39:52Z	hostile-input-ends	mutate	8eb757b	12d66ba5b08a46ee	killed 2, survived 18, invalid 0. 20 planted of 2282 possible, seed 1. Report in verify/mutation/hostile-input-ends.txt	killed 2 of 20
+2026-12-31T01:40:31Z	sarif-one-to-one	mutate	8eb757b	80255cdfcdadb1ae	killed 18, survived 2, invalid 0. 20 planted of 422 possible, seed 1. Report in verify/mutation/sarif-one-to-one.txt	killed 18 of 20
+2026-12-31T01:41:24Z	session-limits	mutate	8eb757b	658731e0939d570b	killed 14, survived 6, invalid 0. 20 planted of 136 possible, seed 1. Report in verify/mutation/session-limits.txt	killed 14 of 20
