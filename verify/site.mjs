@@ -572,9 +572,11 @@ const CHECKS = {
     const bar = `(() => { const b = document.querySelector('#gate-bar'); return [b.querySelector('[data-ring-score]').textContent, b.querySelector('[data-grade]').textContent, b.dataset.level, document.querySelector('#gate-verdict').textContent, document.querySelector('#gate-code').textContent, [...document.querySelectorAll('[data-gate][aria-pressed=true]')].map((n) => n.dataset.gate).join()]; })()`;
     const count = `document.querySelector('#gate-count').textContent.match(/\\d+/g).map(Number)`;
     const told = `document.querySelector('#gate-status').textContent`;
-    const sendLabel = `document.querySelector('#gate-send').textContent`;
+    // The button shows its answer for 2.5 seconds, so a slow computer can look too late. The page keeps what it said.
+    const said = `said.splice(0).filter((label) => label !== 'Try to get in')`;
     await Promise.all([DESKTOP, PHONE, { ...DESKTOP, ...STILL }].map(async (view) => {
       const page = await open(view);
+      await page.eval(`{ const button = document.querySelector('#gate-send'); window.said = []; new MutationObserver(() => said.push(button.textContent)).observe(button, { childList: true }); }`);
       await wait(1200); // The first screen slides into place, and the leak is already on.
       const [already] = await page.eval(count);
       if (already < 5) throw new Error(`Only ${already} got in after a second`);
@@ -589,7 +591,7 @@ const CHECKS = {
         await page.click('#gate-send');
         const words = access.stranger ? 'Your request was allowed. You have no account, and you read a document.' : 'Your request was denied. You have no account.';
         same(`${name}: your own request`, await until(page, told, words, 8000), words);
-        same(`${name}: the button says so too`, await page.eval(sendLabel), access.stranger ? 'Allowed' : 'Denied');
+        same(`${name}: the button says so too`, await page.eval(said), [access.stranger ? 'Allowed' : 'Denied']);
         if (view.reducedMotion) continue;
         await wait(2500);
         const [inside, out] = await page.eval(count);
