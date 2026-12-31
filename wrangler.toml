@@ -1,0 +1,10 @@
+# The site is served by Vercel (vercel.json). Cloudflare Workers Builds is also
+# connected to this repository. For branches it runs "wrangler preview", which
+# fails without this file and without a "previews" setting, even an empty one.
+name = "firestore-guard-mcp"
+compatibility_date = "2026-12-15"
+previews = {}
+
+[assets]
+directory = "./site"
+not_found_handling = "404-page"
