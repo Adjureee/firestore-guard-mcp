@@ -455,10 +455,6 @@ export function analyzeCondition(
     for (const operator of ['==', '!='] as const) {
       const sides = splitOn(tokens, brackets, from, to, operator);
       if (sides.length !== 2) continue;
-      const [first, second] = sides.map(([a, b]) => textOf(tokens, a, b).trim());
-      if (first === second && LITERAL.test(first!)) {
-        return { kind: 'constant', value: operator === '==' };
-      }
       for (const [side, other] of [sides, [...sides].reverse()] as Array<Array<[number, number]>>) {
         const literal = textOf(tokens, other![0], other![1]).trim();
         if (literal !== 'true' && literal !== 'false') continue;
@@ -471,6 +467,14 @@ export function analyzeCondition(
 
     if (isOp(from, '!') && !hasComparison(from + 1, to)) {
       return { kind: 'not', of: parse(from + 1, to, nesting + 1) };
+    }
+
+    for (const operator of ['==', '!=', '<', '>', '<=', '>=']) {
+      const sides = splitOn(tokens, brackets, from, to, operator);
+      if (sides.length !== 2) continue;
+      const [left, right] = sides.map(([a, b]) => withoutParentheses(textOf(tokens, a, b)));
+      const value = compareLiterals(left!, operator, right!);
+      if (value !== undefined) return { kind: 'constant', value };
     }
 
     const text = textOf(tokens, from, to).replace(/\s+/g, ' ');
@@ -564,21 +568,38 @@ function joinText(left: string, right: string): string {
   return joined.length > MAX_WAY_TEXT ? `${joined.slice(0, MAX_WAY_TEXT)}…` : joined;
 }
 
-const LITERAL = /^(?:-?\d+(?:\.\d+)?|'[^'\\]*'|"[^"\\]*"|null)$/;
-const MENTIONS_CALLER = /\brequest\.auth\b/;
+const LITERAL = /^(?:-?\d{1,15}(?:\.\d{1,15})?|'[^'\\]*'|"[^"\\]*"|null)$/;
+
+/** The outcome of comparing two values written out in the rules, or undefined when it is not certain. */
+function compareLiterals(left: string, operator: string, right: string): boolean | undefined {
+  if (!LITERAL.test(left) || !LITERAL.test(right)) return undefined;
+  const [a, b] = [left, right].map((text) => (/^['"]/.test(text) ? text.slice(1, -1) : text === 'null' ? null : Number(text)));
+  if (operator === '==') return a === b;
+  if (operator === '!=') return a !== b;
+  if (typeof a !== 'number' || typeof b !== 'number') return undefined;
+  if (operator === '<') return a < b;
+  if (operator === '>') return a > b;
+  return operator === '<=' ? a <= b : a >= b;
+}
+
+// These two match any spelling, such as `request['auth']` or `(request.resource).data`. Missing one
+// would mistake what the caller sends for something to check the caller against.
+const MENTIONS_CALLER = /\brequest\W+auth\b/;
 const READS_STORED = /(?<![\w.])resource\.data\b/;
 /** `getAfter()` sees the database as this very request would leave it. */
-const READS_INCOMING = /\brequest\.resource\.data\b|\b(?:get|exists)After\s*\(/;
+const READS_INCOMING = /\brequest\W+resource\b|\b(?:get|exists)After\s*\(/;
 const LISTS_UID = /^\[\s*request\.auth\.uid\s*\]$/;
+
+const FALLBACK = `(?:null|true|false|-?\\d+|'[^']*'|"[^"]*"|\\[\\]|\\{\\})`;
+const GET_FIELD = new RegExp(`\\.(data|token)\\.get\\(\\s*(['"])([A-Za-z_]\\w*)\\2\\s*,\\s*${FALLBACK}\\s*\\)`, 'g');
+const GET_BY_UID = new RegExp(`\\.get\\(\\s*request\\.auth\\.uid\\s*,\\s*${FALLBACK}\\s*\\)`, 'g');
 
 /** Writes field access one way, so `data['uid']` and `data.get('uid', null)` read like `data.uid`. */
 function normalize(source: string): string {
   return source
     .replace(/\s*\.\s*/g, '.')
-    .replace(
-      /\.(data|token)\.get\(\s*(['"])([A-Za-z_]\w*)\2\s*,\s*(?:null|true|false|-?\d+|'[^']*'|"[^"]*"|\[\]|\{\})\s*\)/g,
-      '.$1.$3',
-    )
+    .replace(GET_FIELD, '.$1.$3')
+    .replace(GET_BY_UID, '[request.auth.uid]')
     .replace(/\.auth\[\s*(['"])(\w+)\1\s*\]/g, '.auth.$2')
     .replace(/\.(data|token)\[\s*(['"])([A-Za-z_]\w*)\2\s*\]/g, '.$1.$3');
 }
@@ -604,6 +625,15 @@ export function findLookups(expr: string): string[] {
     lookups.add(expr.slice(call.index, end).replace(/\s+/g, ''));
   }
   return [...lookups];
+}
+
+/** Whether the fallback in `.get(key, fallback)` satisfies the test, which lets in callers without an entry. */
+function passesOnFallback(source: string): boolean {
+  const { subject, left, right, operator } = readTest(source);
+  const fallback = (side: string): string => /\.\s*get\s*\([^()]*,\s*([^(),]+?)\s*\)$/.exec(side)?.[1] ?? side;
+  if (left === undefined || right === undefined) return operator === undefined && fallback(subject) === 'true';
+  if (operator === 'in') return fallback(left) !== left && right.includes(fallback(left));
+  return compareLiterals(fallback(left), operator!, fallback(right)) === true;
 }
 
 /** Fields of the incoming document that a test about the caller reads. */
@@ -673,7 +703,7 @@ function checksOf(source: string, wanted: boolean, reading: Reading): number {
   });
 
   if (!aboutCaller) return dependsOnStoredData(test, holds) ? checks | Check.DATA : checks;
-  if (!holds) return checks;
+  if (!holds || passesOnFallback(source)) return checks;
 
   const { proofs, tiesNewDocument } = identify(text, test);
   if (tiesNewDocument) checks |= Check.OWNER_BOUND;
@@ -755,7 +785,10 @@ function testsClaim(text: string, test: Test, isIndependent: (side: string) => b
     return [...text.matchAll(/'(\w+)'|"(\w+)"/g)].some((match) => isCustom(match[1] ?? match[2]!));
   }
 
-  const matchesPattern = /\.matches\(/.test(text) && !/\.matches\(\s*(['"])[.*+^$]*\1\s*\)/.test(text);
+  // A pattern without fixed letters, such as `.*` or `[^@]+@[^@]+`, matches everyone's value.
+  const pattern = /\.matches\(\s*(?:'([^']*)'|"([^"]*)")/.exec(text);
+  const fixedPart = (pattern?.[1] ?? pattern?.[2])?.replace(/\\+\w|\[[^\]]*\]|\{[^}]*\}/g, '');
+  const matchesPattern = /\.matches\(/.test(text) && (fixedPart === undefined || /\w/.test(fixedPart));
   const comparesValue = operator === '==' || operator === 'in' || matchesPattern;
   return comparesValue && !/\.size\(\)/.test(text) && names.some((name) => PERSONAL_CLAIMS.has(name));
 }

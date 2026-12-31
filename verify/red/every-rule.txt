@@ -1,0 +1,34 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/rules-analyzer.test.ts tests/rules-bypass.test.ts tests/rules-properties.test.ts
+# defect: src/analyzers/conditions.ts:99 word: 'keys' becomes 'auth_time'
+# exit: 1
+# digest: e05399e072cceceb
+FAIL  every-rule. a planted defect made the check fail at src/analyzers/conditions.ts:99: word: 'keys' becomes 'auth_time' (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/rules-analyzer.test.ts tests/rules-bypass.test.ts tests/rules-properties.test.ts
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/rules-bypass.test.ts (174 tests | 1 failed) 13550ms
+   ❯ conditions that never prove who the caller is (46)
+     × flags a test that every signed-in user passes: `request.auth.token.keys().size() > 0` 28ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rules-bypass.test.ts > conditions that never prove who the caller is > flags a test that every signed-in user passes: `request.auth.token.keys().size() > 0`
+AssertionError: expected [] to include 'FS-RULE-004'
+ ❯ tests/rules-bypass.test.ts:262:53
+    260|     "request.auth.uid.matches('.*')",
+    261|   ])('flags a test that every signed-in user passes: `%s`', (condition…
+    262|     expect(check(`allow delete: if ${condition};`)).toContain('FS-RULE…
+       |                                                     ^
+    263|   });
+    264|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 221 passed (222)
+   Start at  09:59:05
+   Duration  26.01s (tests 90%, transform 7%, import 3%, worker 1%)
