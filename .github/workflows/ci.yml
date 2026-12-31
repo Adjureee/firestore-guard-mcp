@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # Runs the audit command of the README's GitHub Actions example with the package that is on npm.
+  # Like the example, it uses the Node.js that comes with the runner.
+  npm-package:
+    name: README example with the npm package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Audit a sample project that has a critical finding
+        # Outside the checkout, because inside it npx takes this repository for the installed package.
+        run: |
+          cp -r tests/fixtures/saas-app "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          status=0
+          npx -y firestore-guard-mcp@2 audit . --format sarif --fail-on high > firestore-guard.sarif || status=$?
+          test "$status" -eq 1
+          jq -e '.version == "2.1.0" and any(.runs[0].results[]; .ruleId == "FS-RULE-001")' firestore-guard.sarif
