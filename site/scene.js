@@ -29,11 +29,13 @@ function fade(gradient, color, ...stops) {
   return gradient;
 }
 
-function sprite(width, height, paint) {
+function sprite(width, height, paint, ratio = 1) {
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  paint(canvas.getContext('2d'));
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio, ratio);
+  paint(ctx);
   return canvas;
 }
 
@@ -63,20 +65,22 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
   const ctx = canvas.getContext('2d');
   const comets = {};
   const glows = {};
-  for (const [kind, color] of Object.entries(COLORS)) {
-    comets[kind] = comet(color);
-    glows[kind] = glow(color);
+  for (const kind in COLORS) {
+    comets[kind] = comet(COLORS[kind]);
+    glows[kind] = glow(COLORS[kind]);
   }
 
   let access = { stranger: true, user: true, owner: true };
   let width = 0;
   let height = 0;
+  let ratio = 1;
   let gateX = 0;
   let cell = 0;
   let columns = 0;
   let docs = [];
   let slats = [];
   let idle; // The documents at rest, drawn once.
+  const lit = {}; // A read document of each kind, drawn once and stamped.
   let travelers = [];
   let sparks = [];
   let word = { life: 0 }; // What the gate says to the visitor.
@@ -101,10 +105,10 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
     if (box.width === width && box.height === height) return true;
     width = box.width;
     height = box.height;
-    const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(5e6 / (width * height)));
+    ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(5e6 / (width * height)));
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
-    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     gateX = width * gate;
     cell = width < 700 ? 30 : 46;
     const left = gateX + cell * 1.35;
@@ -128,18 +132,18 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
     }));
     travelers = [];
     sparks = [];
-    idle = sprite(canvas.width, canvas.height, (paper) => {
-      paper.scale(canvas.width / width, canvas.height / height);
-      for (const doc of docs) drawDoc(paper, doc, PAPER, 0.2);
-    });
+    idle = sprite(width, height, (paper) => {
+      for (const { x, y } of docs) drawDoc(paper, x, y, PAPER, 0.2);
+    }, ratio);
+    for (const kind in COLORS) lit[kind] = sprite(cell, cell, (paper) => drawDoc(paper, 1, 1, COLORS[kind], 1), ratio);
     return true;
   }
 
-  function drawDoc(paper, doc, color, strength) {
+  function drawDoc(paper, x, y, color, strength) {
     const w = cell * 0.68;
     const h = cell * 0.9;
     paper.beginPath();
-    paper.roundRect(doc.x, doc.y, w, h, 3);
+    paper.roundRect(x, y, w, h, 3);
     paper.fillStyle = rgba(color, 0.34 * strength);
     paper.fill();
     paper.strokeStyle = rgba(color, 0.9 * strength);
@@ -147,8 +151,7 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
     paper.stroke();
     paper.fillStyle = paper.strokeStyle;
     for (let line = 0; line < 3; line += 1) {
-      const long = [0.62, 0.44, 0.54][(line + doc.column) % 3];
-      paper.fillRect(doc.x + w * 0.18, doc.y + h * (0.24 + line * 0.2), w * long, Math.max(1.5, h * 0.055));
+      paper.fillRect(x + w * 0.18, y + h * (0.24 + line * 0.2), w * [0.62, 0.44, 0.54][line], Math.max(1.5, h * 0.055));
     }
   }
 
@@ -269,11 +272,13 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
 
   function draw() {
     ctx.clearRect(0, 0, width, height);
-    // Only the part with documents. The rest of the picture is empty.
-    const ratio = canvas.width / width;
+    // Only the part with documents.
     ctx.drawImage(idle, gateX * ratio, 0, canvas.width - gateX * ratio, canvas.height, gateX, 0, width - gateX, height);
 
-    for (const doc of docs) if (doc.heat > 0.02) drawDoc(ctx, doc, COLORS[doc.kind], doc.heat);
+    for (const doc of docs) {
+      ctx.globalAlpha = doc.heat;
+      if (doc.heat > 0.02) ctx.drawImage(lit[doc.kind], doc.x - 1, doc.y - 1, cell, cell);
+    }
 
     ctx.globalCompositeOperation = 'lighter';
     for (const doc of docs) {
@@ -286,14 +291,14 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
 
     for (const one of travelers) {
       const big = one.kind === 'you' ? 1.7 : width < 700 ? 0.7 : 1;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, one.phase === 'come' ? one.t * 6 : one.life));
-      ctx.translate(one.x, one.y);
-      ctx.rotate(one.angle);
       const long = (one.phase === 'out' ? 34 : 76) * big;
+      const cos = Math.cos(one.angle) * ratio;
+      const sin = Math.sin(one.angle) * ratio;
+      ctx.globalAlpha = Math.max(0, Math.min(1, one.phase === 'come' ? one.t * 6 : one.life));
+      ctx.setTransform(cos, sin, -sin, cos, one.x * ratio, one.y * ratio);
       ctx.drawImage(comets[one.kind], -long * 0.875, -9 * big, long, 18 * big);
-      ctx.restore();
     }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     for (const spark of sparks) {
       ctx.globalAlpha = Math.min(1, spark.life * 2.4);
       ctx.fillStyle = rgba(COLORS[spark.kind], 1);
@@ -343,7 +348,7 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
 
   function tick(now) {
     frame = requestAnimationFrame(tick);
-    if (!layout()) return;
+    if (!width) return;
     if (travelers.length === 0) skip(5); // The first look already shows the leak.
     // A slow frame must not make the scene jump.
     const passed = Math.min(0.05, last ? (now - last) / 1000 : 0);
@@ -373,9 +378,7 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
     { rootMargin: '-100px 0px 0px 0px' }, // What is left below the header is too little to see.
   ).observe(canvas);
   document.addEventListener('visibilitychange', update);
-  new ResizeObserver(() => {
-    if (still) picture();
-  }).observe(canvas);
+  new ResizeObserver(() => (still ? picture() : layout())).observe(canvas);
 
   return {
     /** Changes who gets in. A stricter rule slams the gate shut. */
@@ -389,7 +392,7 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
       onCount?.(count);
       if (still) picture();
     },
-    /** Sends the visitor's own request, from a point in the canvas or from its left edge. A scene that stands still answers at once. */
+    /** Sends the visitor's own request, from a point in the canvas or from its left edge. */
     send(from) {
       if (!frame) onAnswer?.(access.stranger);
       else arrive('you', { x: Math.min(from?.x ?? 0, gateX - 60), y: from?.y ?? height * 0.55 });

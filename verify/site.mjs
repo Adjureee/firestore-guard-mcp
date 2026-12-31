@@ -144,12 +144,12 @@ const CHECKS = {
   async 'every page fits every width without errors'(open) {
     for (const path of ['/', '/privacy', '/no/such/page']) {
       await Promise.all(
-        [[1440, 900], [1101, 800], [961, 800], [861, 800], [768, 1024], [701, 900], [390, 844], [360, 740], [320, 640]].map(async ([width, height]) => {
+        [[1440, 900], [1161, 800], [1101, 800], [1024, 768], [961, 800], [861, 800], [768, 1024], [701, 900], [390, 844], [360, 740], [320, 640]].map(async ([width, height]) => {
           const page = await open({ width, height, mobile: width < 700, ...STILL }, path);
           same(`${path} overflow at ${width}`, await page.overflow(), 0);
           // The browser itself reports the 404 status of the missing page.
           same(`${path} errors at ${width}`, page.problems.filter((p) => !(path === '/no/such/page' && p.includes('status of 404'))), []);
-          const cut = await page.eval(`[...document.querySelectorAll('.switch button, .presets button, .filter button, .copy, .button, .tile, .gate-count')].filter((n) => { const b = n.getBoundingClientRect(); const p = n.parentElement.getBoundingClientRect(); return n.checkVisibility() && (b.right > p.right + 1 || b.left < p.left - 1 || n.scrollWidth > n.clientWidth + 1); }).map((n) => n.textContent.trim())`);
+          const cut = await page.eval(`[...document.querySelectorAll('.switch button, .presets button, .filter button, .copy, .button, .tile, .gate-count, .gate-result')].filter((n) => { const b = n.getBoundingClientRect(); const p = n.parentElement.getBoundingClientRect(); return n.checkVisibility() && (b.right > p.right + 1 || b.left < p.left - 1 || n.scrollWidth > n.clientWidth + 1); }).map((n) => n.textContent.trim())`);
           same(`${path} cut controls at ${width}`, cut, []);
           same(`${path} cut texts at ${width}`, await page.eval(cutTexts), []);
           await page.close();
@@ -636,18 +636,22 @@ const CHECKS = {
 
   async 'the scene stays under 4 ms of work for each frame'(open) {
     const page = await open(DESKTOP);
-    await wait(3000); // By then the scene is full.
+    await wait(2000);
     await page.send('Performance.enable');
     const busy = async () => (await page.send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'TaskDuration').value;
-    const frames = (ms) => page.eval(`new Promise((done) => { let count = 0; const start = performance.now(); const next = () => { count += 1; performance.now() - start < ${ms} ? requestAnimationFrame(next) : done(count); }; requestAnimationFrame(next); })`);
-    const spans = [];
-    for (let span = 0; span < 4; span += 1) {
+    const spans = { shown: [], hidden: [] };
+    // Takes turns, so that other programs disturb both sides alike. The difference is what the scene costs.
+    for (let turn = 0; turn < 14; turn += 1) {
+      const side = turn % 2 ? 'hidden' : 'shown';
+      await page.eval(`document.querySelector('#gate-scene').style.display = '${side === 'hidden' ? 'none' : ''}'`);
+      await wait(150);
       const before = await busy();
-      const drawn = await frames(1000);
-      spans.push({ ms: ((await busy()) - before) * (1000 / drawn), drawn });
+      const frames = await page.eval(`new Promise((done) => { let count = 0; const start = performance.now(); const next = () => { count += 1; performance.now() - start < 600 ? requestAnimationFrame(next) : done(count); }; requestAnimationFrame(next); })`);
+      spans[side].push((((await busy()) - before) * 1000) / frames);
     }
-    const { ms, drawn } = spans.sort((a, b) => a.ms - b.ms)[0]; // The span that other programs disturbed least.
-    console.log(`      ${ms.toFixed(1)} ms for each frame, ${drawn} frames a second, at 1440 x 900`);
+    const middle = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+    const ms = middle(spans.shown) - middle(spans.hidden);
+    console.log(`      ${ms.toFixed(1)} ms for each frame at 1440 x 900, on top of ${middle(spans.hidden).toFixed(1)} ms for the page`);
     if (!(ms < 4)) throw new Error(`${ms.toFixed(1)} ms for each frame. Without a graphics card this is expected.`);
   },
 
