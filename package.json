@@ -1,6 +1,6 @@
 {
   "name": "firestore-guard-mcp",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Zero-bloat TypeScript CLI static analyzer and MCP server for auditing firestore.rules and firestore.indexes.json",
   "license": "MIT",
   "repository": {
@@ -24,6 +24,7 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "PRIVACY.md"
   ],
@@ -42,7 +43,8 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

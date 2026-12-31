@@ -426,7 +426,7 @@ describe('CLI', () => {
 
     const version = await runCli(['--version']);
     expect(version.exitCode).toBe(0);
-    expect(version.stdout).toBe('1.0.0');
+    expect(version.stdout).toBe('2.0.0');
   });
 
   it('audits rules, indexes, and projects with --json and --fail-on', async () => {
@@ -547,7 +547,7 @@ service cloud.firestore {
     for (const folder of ['real', 'linked']) {
       const result = spawnSync(process.execPath, [join(dir, folder, 'cli.mjs'), '--version'], { encoding: 'utf8' });
       expect(result.stderr).toBe('');
-      expect(result.stdout.trim()).toBe('1.0.0');
+      expect(result.stdout.trim()).toBe('2.0.0');
     }
   }, 30_000);
 });
