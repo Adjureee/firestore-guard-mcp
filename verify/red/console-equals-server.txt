@@ -1,0 +1,39 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/site.test.ts -t "the console"
+# defect: site/replay.js:14 word: 'FS-IDX-004' becomes 'audit_firestore_project'
+# exit: 1
+# digest: dc319e727fd18923
+FAIL  console-equals-server. a planted defect made the check fail at site/replay.js:14: word: 'FS-IDX-004' becomes 'audit_firestore_project' (exit 1)
+npm notice run firestore-guard-mcp@2.0.0 npx
+npm notice run ^"vitest^" run tests/site.test.ts -t the console
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/site.test.ts (23 tests | 3 failed | 19 skipped) 109ms
+   ❯ the console (4)
+     × answers audit_firestore_rules with the words of the real server 92ms
+     × answers audit_firestore_indexes with the words of the real server 5ms
+     × answers audit_firestore_project with the words of the real server 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/site.test.ts > the console > answers audit_firestore_rules with the words of the real server
+ FAIL  tests/site.test.ts > the console > answers audit_firestore_indexes with the words of the real server
+ FAIL  tests/site.test.ts > the console > answers audit_firestore_project with the words of the real server
+TypeError: The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined
+ ❯ ask tests/site.test.ts:248:57
+    246|   const ask = async (tool: string, args: Record<string, string>, earli…
+    247|     const dir = mkdtempSync(join(tmpdir(), 'fg-replay-'));
+    248|     for (const [path, content] of Object.entries(disk)) writeFileSync(…
+       |                                                         ^
+    249|     const [clientSide, serverSide] = InMemoryTransport.createLinkedPai…
+    250|     const client = new Client({ name: 'site-test', version: '1.0.0' });
+ ❯ tests/site.test.ts:277:36
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed | 19 skipped (23)
+   Start at  14:43:49
+   Duration  1.37s (import 70%, transform 17%, tests 11%, worker 1%)

@@ -152,8 +152,6 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
     }
   }
 
-  const slatAt = (y) => slats[Math.max(0, Math.min(slats.length - 1, Math.floor((y / height) * slats.length)))];
-
   function arrive(kind, from) {
     const start = from ?? { x: -30, y: height * between(-0.12, 1.12) };
     travelers.push({
@@ -170,14 +168,6 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
       angle: 0,
       life: 1,
     });
-  }
-
-  function burst(x, y, kind, amount, push) {
-    for (let index = 0; index < amount; index += 1) {
-      const angle = between(-Math.PI, Math.PI);
-      const force = between(30, 190);
-      sparks.push({ kind, x, y, vx: Math.cos(angle) * force + push, vy: Math.sin(angle) * force, life: between(0.25, 0.6) });
-    }
   }
 
   function move(one, dt) {
@@ -208,7 +198,7 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
   function meetGate(one) {
     // A visitor's own request comes without an account.
     const allowed = one.kind === 'you' ? access.stranger : access[one.kind];
-    const slat = slatAt(one.gateY);
+    const slat = slats[Math.floor((one.gateY / height) * slats.length)];
     if (allowed) {
       const doc = docs[Math.floor(Math.random() * docs.length)];
       Object.assign(one, { phase: 'in', t: 0, doc, toX: doc.x + cell * 0.34, toY: doc.y + cell * 0.45 });
@@ -218,7 +208,11 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
       Object.assign(one, { phase: 'out', vx: between(-340, -150), vy: between(-170, 170) });
       slat.hit = 1;
       count.out += 1;
-      burst(gateX - 4, one.gateY, one.kind, one.kind === 'you' ? 16 : 5, -70);
+      for (let left = one.kind === 'you' ? 16 : 5; left > 0; left -= 1) {
+        const angle = between(-Math.PI, Math.PI);
+        const force = between(30, 190);
+        sparks.push({ kind: one.kind, x: gateX - 4, y: one.gateY, vx: Math.cos(angle) * force - 70, vy: Math.sin(angle) * force, life: between(0.25, 0.6) });
+      }
     }
     if (one.kind !== 'owner') onCount?.(count);
     if (one.kind === 'you') {
@@ -336,17 +330,21 @@ export function createScene(canvas, { gate = 0.6, onCount, onAnswer } = {}) {
     ctx.globalAlpha = 1;
   }
 
-  /** One still picture, nine seconds into the scene. */
+  function skip(seconds) {
+    for (let frames = seconds * 60; frames > 0; frames -= 1) step(1 / 60);
+  }
+
   function picture() {
     if (!layout()) return;
     count = { in: 0, out: 0 };
-    for (let frames = 9 * 60; frames > 0; frames -= 1) step(1 / 60);
+    skip(9);
     draw();
   }
 
   function tick(now) {
     frame = requestAnimationFrame(tick);
     if (!layout()) return;
+    if (travelers.length === 0) skip(5); // The first look already shows the leak.
     // A slow frame must not make the scene jump.
     const passed = Math.min(0.05, last ? (now - last) / 1000 : 0);
     last = now;

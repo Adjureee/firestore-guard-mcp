@@ -575,7 +575,9 @@ const CHECKS = {
     const sendLabel = `document.querySelector('#gate-send').textContent`;
     await Promise.all([DESKTOP, PHONE, { ...DESKTOP, ...STILL }].map(async (view) => {
       const page = await open(view);
-      await wait(1200); // The first screen slides into place.
+      await wait(1200); // The first screen slides into place, and the leak is already on.
+      const [already] = await page.eval(count);
+      if (already < 5) throw new Error(`Only ${already} got in after a second`);
       const height = await page.eval('document.documentElement.scrollHeight');
       for (const name of ['owner', 'signedIn', 'test']) {
         await page.click(`[data-gate="${name}"]`);
@@ -758,6 +760,14 @@ const CHECKS = {
   },
 
   async 'every tile opens a file that fails its rule'(open) {
+    await Promise.all([PHONE, { width: 320, height: 640, mobile: true }, { width: 768, height: 1024 }].map(async (view) => {
+      const page = await open({ ...view, ...STILL });
+      for (const id of Object.keys(BREAKS)) {
+        await press(page, `.tile[data-rule="${id}"]`);
+        const wide = await page.eval(`(() => { const edge = document.querySelector('#rule-detail').getBoundingClientRect().right; return [...document.querySelectorAll('#rule-detail > *')].filter((n) => n.getBoundingClientRect().right > edge).map((n) => n.id || n.className); })()`);
+        same(`${id} at ${view.width}`, [await page.eval(cutTexts), wide], [[], []]);
+      }
+    }));
     const page = await open({ ...DESKTOP, ...STILL });
     same('tiles', await page.eval(`[...document.querySelectorAll('.tile')].map((n) => n.dataset.rule)`), Object.keys(BREAKS));
     for (const [id, content] of Object.entries(BREAKS)) {

@@ -1,0 +1,18 @@
+# made by 100x verify mutate
+# command: node verify/site.mjs "the gate shows" "gets its answer" "stop all motion"
+# defect: site/scene.js:366 compare: === becomes !==
+# exit: 1
+# digest: 3344d0cc3a65e979
+FAIL  gate-follows-findings. a planted defect made the check fail at site/scene.js:366: compare: === becomes !== (exit 1)
+FAIL  a request gets its answer when the scene stops or is out of sight
+  paused on its way
+    shown    "Try to get in"
+    expected "Allowed"
+ok    the pause button and a scene out of sight stop all motion (13.0 s)
+ok    the gate shows what the analyzer says about each rule (20.3 s)
+
+FAIL  a request gets its answer when the scene stops or is out of sight
+  paused on its way
+    shown    "Try to get in"
+    expected "Allowed"
+2 of 3 browser checks passed

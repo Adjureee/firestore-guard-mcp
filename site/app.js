@@ -453,16 +453,17 @@ const repairScores = $('#repair-scores');
 /** The edit that is being typed now: how the text ends up. Undefined when nothing plays. */
 let repair;
 
-function endRepair(words) {
-  repair = undefined;
+function setRepair(run, words) {
+  repair = run;
   repairLabel.textContent = words;
+  $('#repair-play').classList.toggle('is-on', !!run);
 }
 
 /** Stops the show. A half typed edit is finished first, so the text in the editor is always whole. */
 function stopRepair() {
   if (!repair) return;
   const { text } = repair;
-  endRepair('Watch it get fixed');
+  setRepair(undefined, 'Watch it get fixed');
   repairNote.textContent = 'Stopped. The editor is yours.';
   const caret = editor.selectionStart;
   editor.value = text;
@@ -528,8 +529,7 @@ async function typeEdit(run, from, to) {
 async function playRepair() {
   loadPreset('vulnerable');
   const run = { text: editor.value };
-  repair = run;
-  repairLabel.textContent = 'Stop';
+  setRepair(run, 'Stop');
   repairScores.replaceChildren();
   addScore();
   $('.cockpit').scrollIntoView({ block: 'nearest', behavior: smoothly() });
@@ -562,7 +562,7 @@ async function playRepair() {
   void panel.offsetWidth; // Lets the burst play again.
   panel.classList.add('is-perfect');
   repairNote.textContent = 'Done. No known pattern matches this file any more. Now try your own.';
-  endRepair('Play it again');
+  setRepair(undefined, 'Play it again');
 }
 
 $('#repair-play').addEventListener('click', () => (repair ? stopRepair() : playRepair()));
