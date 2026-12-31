@@ -7,8 +7,11 @@ import { auditFirestoreRules } from '../src/analyzers/rules-analyzer.js';
  */
 
 interface World {
-  signedIn: boolean;
-  owner: boolean;
+  caller: string | null;
+  storedOwner: string;
+  /** Owner in the document being written. The caller picks it. */
+  incomingOwner: string;
+  open: boolean;
 }
 
 interface Expression {
@@ -18,21 +21,27 @@ interface Expression {
   negates: boolean;
 }
 
-const ANONYMOUS: World = { signedIn: false, owner: false };
-const STRANGER: World = { signedIn: true, owner: false };
-const OWNER: World = { signedIn: true, owner: true };
+const worlds = (caller: string | null, storedOwner: string): World[] =>
+  ['me', 'them'].flatMap((incomingOwner) =>
+    [true, false].map((open) => ({ caller, storedOwner, incomingOwner, open })),
+  );
+const OUTSIDERS = [...worlds(null, 'them'), ...worlds('me', 'them')];
+const EVERYONE = [...OUTSIDERS, ...worlds('me', 'me')];
 
 const ATOMS: Expression[] = [
   { text: 'true', allows: () => true, negates: false },
   { text: 'false', allows: () => false, negates: false },
-  { text: 'request.auth != null', allows: (w) => w.signedIn, negates: false },
-  { text: 'request.auth.uid == resource.data.ownerId', allows: (w) => w.owner, negates: false },
+  { text: 'request.auth != null', allows: (w) => w.caller !== null, negates: false },
+  { text: 'request.auth.uid == resource.data.ownerId', allows: (w) => w.caller === w.storedOwner, negates: false },
+  { text: 'resource.data.open == true', allows: (w) => w.open, negates: false },
+  { text: 'request.resource.data.ownerId == request.auth.uid', allows: (w) => w.caller === w.incomingOwner, negates: false },
+  { text: 'request.resource.data.ownerId == resource.data.ownerId', allows: (w) => w.incomingOwner === w.storedOwner, negates: false },
 ];
 
-function* combine(parts: Expression[]): Generator<Expression> {
+function* combine(parts: Expression[], others = parts): Generator<Expression> {
   for (const a of parts) {
     yield { text: `!(${a.text})`, allows: (w) => !a.allows(w), negates: true };
-    for (const b of parts) {
+    for (const b of others) {
       const negates = a.negates || b.negates;
       yield { text: `(${a.text}) && (${b.text})`, allows: (w) => a.allows(w) && b.allows(w), negates };
       yield { text: `(${a.text}) || (${b.text})`, allows: (w) => a.allows(w) || b.allows(w), negates };
@@ -65,12 +74,14 @@ service cloud.firestore {
 }
 
 describe('no-false-pass: every small expression against brute force', () => {
-  const small = [...ATOMS, ...combine(ATOMS), ...conditionals(ATOMS)];
-  const expressions = [...small, ...combine(small)];
+  const small = [...ATOMS, ...combine(ATOMS)];
+  const choices = [...conditionals(ATOMS)];
+  const expressions = [...small, ...combine(small), ...choices, ...combine(choices, ATOMS)];
 
   it('covers the whole grammar', () => {
-    expect(small).toHaveLength(104);
-    expect(expressions).toHaveLength(104 + 104 + 2 * 104 * 104);
+    expect(small).toHaveLength(7 + 7 + 2 * 7 * 7);
+    expect(choices).toHaveLength(7 ** 3);
+    expect(expressions).toHaveLength(112 + 112 + 2 * 112 * 112 + 343 + 343 + 2 * 343 * 7);
   });
 
   it('flags an expression whenever a non-owner gets in, and only then', () => {
@@ -78,8 +89,8 @@ describe('no-false-pass: every small expression against brute force', () => {
     for (const expression of expressions) {
       const found = new Set(audit(expression.text).map((f) => f.ruleId));
       const flagged = found.has('FS-RULE-001') || found.has('FS-RULE-004');
-      const lets = [ANONYMOUS, STRANGER].some((world) => expression.allows(world));
-      const isPublic = [ANONYMOUS, STRANGER, OWNER].every((world) => expression.allows(world));
+      const lets = OUTSIDERS.some((world) => expression.allows(world));
+      const isPublic = EVERYONE.every((world) => expression.allows(world));
 
       if (lets && !flagged) wrong.push(`missed: ${expression.text}`);
       if (found.has('FS-RULE-001') && !isPublic) wrong.push(`not public: ${expression.text}`);

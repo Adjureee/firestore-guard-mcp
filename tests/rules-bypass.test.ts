@@ -200,6 +200,220 @@ describe('|| bypasses', () => {
   });
 });
 
+describe('conditions that never prove who the caller is', () => {
+  const valid = 'request.resource.data.name is string';
+
+  it.each([
+    '1 < 2',
+    '!(1 == 2)',
+    'resource != null',
+    "request.method == 'delete'",
+    'request.time > timestamp.value(0)',
+    'resource.data.status == "open"',
+    'isAdmin() || resource != null',
+  ])('flags a delete that needs no sign-in: `%s`', (condition) => {
+    const finding = audit(`match /posts/{p} { allow delete: if ${condition}; }`).find((f) => f.ruleId === 'FS-RULE-004');
+    expect(finding?.title).toBe('Write allowed without sign-in');
+  });
+
+  it('flags an anonymous create that only validates fields', () => {
+    expect(check(`allow create: if ${valid};`)).toEqual(['FS-RULE-004']);
+  });
+
+  it.each(['1 < 2', 'resource != null', 'userId.size() > 0', "resource.data.name != 'x'"])(
+    'flags a read of a sensitive collection that needs no sign-in: `%s`',
+    (condition) => {
+      expect(check(`allow read: if ${condition};`, 'users', 'userId')).toEqual(['FS-RULE-009']);
+    },
+  );
+
+  it('tells a deliberate public flag from a test that is always true, next to an owner check', () => {
+    const read = (condition: string) => check(`allow get: if ${condition} || isUser(userId);`, 'users', 'userId');
+    expect(read('resource.data.public == true')).toEqual([]);
+    expect(read('resource == null')).toEqual([]);
+    expect(read('resource != null')).toEqual(['FS-RULE-009']);
+    expect(read('request.query.limit < 10')).toEqual(['FS-RULE-009']);
+  });
+
+  it.each([
+    'request.auth.token.sub is string',
+    'request.auth.token.user_id is string',
+    'request.auth.token.phone_number is string',
+    'request.auth.token.email.size() > 0',
+    'request.auth.token.admin is bool',
+    'request.auth.uid in [request.auth.uid]',
+    "request.auth.uid in ['x', request.auth.uid]",
+    'string(request.auth.uid) == request.auth.uid',
+    'request.auth.uid == request.auth.token.sub',
+    '(request.auth.uid != null) == true',
+    'request.auth.uid.size() == 28',
+    '[request.auth.uid].size() == 1',
+    '[request.auth.uid].hasAny([request.auth.uid])',
+    "'sub' in request.auth.token",
+    "request.auth['token']['email_verified'] == true",
+    'request.auth.token.keys().size() > 0',
+    "request.auth.token.email.matches('.*')",
+    "request.auth.token.get('email', '') == request.auth.token.email",
+    "resource.data.get('ownerId', request.auth.uid) == request.auth.uid",
+    "postId.matches(request.auth.uid + '|.*')",
+    'get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name is string',
+    "request.auth.uid.matches('.*')",
+  ])('flags a test that every signed-in user passes: `%s`', (condition) => {
+    expect(check(`allow delete: if ${condition};`)).toContain('FS-RULE-004');
+  });
+
+  it.each([
+    ['posts', 'postId', "postId.matches(request.auth.uid + '_.*')"],
+    ['posts', 'postId', "postId == request.auth.uid + '_' + request.resource.data.slug"],
+    ['posts', 'postId', "request.auth.token.email.matches('.*@example[.]com') && request.auth.token.email_verified"],
+    ['posts', 'postId', "request.auth.token.sub == 'the-editor'"],
+    ['posts', 'postId', "postId.split('_')[0] == request.auth.uid"],
+    ['posts', 'postId', "request.auth.token.firebase.tenant == 'staff-tenant'"],
+    ['posts', 'postId', "'admin' in request.auth.token"],
+    ['posts', 'postId', "request.auth.token.get('admin', false)"],
+    ['posts', 'postId', "request.auth['token']['admin'] == true"],
+    ['posts', 'postId', "request.resource.data.get('ownerId', null) == request.auth.uid"],
+    ['posts', 'postId', 'request.resource.data.owner == /databases/$(database)/documents/users/$(request.auth.uid)'],
+  ])('stays quiet on /%s/{%s} when `%s`', (collection, id, condition) => {
+    expect(check(`allow create: if ${condition} && ${valid};`, collection, id)).toEqual([]);
+  });
+});
+
+describe('ownership read from the incoming document', () => {
+  const valid = 'request.resource.data.name is string';
+  const claimed = `request.resource.data.ownerId == request.auth.uid && ${valid}`;
+
+  it.each([
+    ['update', claimed],
+    ['create, update', claimed],
+    ['write', claimed],
+    ['update', `isUser(request.resource.data.ownerId) && ${valid}`],
+    ['update', `request.auth.uid in request.resource.data.members && ${valid}`],
+    [
+      'update',
+      `exists(/databases/$(database)/documents/teams/$(request.resource.data.team)/members/$(request.auth.uid)) && ${valid}`,
+    ],
+    ['update', `${claimed} && request.resource.data.name == resource.data.name`],
+    ['update', `isAdmin() && ${valid} || ${claimed}`],
+    ['update', `${claimed} && !resource.data.locked`],
+    ['update', `${claimed} && request.resource.data.diff(resource.data).affectedKeys().hasOnly(resource.data.editable)`],
+    ['update', `${claimed} && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'ownerId'])`],
+    ['update', `${claimed} && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt'])`],
+    // Only one of the two ways to claim the document is locked.
+    [
+      'update',
+      `(${claimed} || request.auth.uid in request.resource.data.editors) && request.resource.data.ownerId == resource.data.ownerId`,
+    ],
+    [
+      'update',
+      `get(/databases/$(database)/documents/users/$(request.auth.uid)).data.org == request.resource.data.org && ${valid}`,
+    ],
+    ['update', `getAfter(/databases/$(database)/documents/posts/$(p)).data.ownerId == request.auth.uid && ${valid}`],
+  ])('flags a takeover on %s: `%s`', (operations, condition) => {
+    const finding = audit(`match /posts/{p} { allow ${operations}: if ${condition}; }`).find(
+      (f) => f.ruleId === 'FS-RULE-004',
+    );
+    expect(finding).toMatchObject({ severity: 'high', title: 'Document takeover through caller-supplied owner' });
+  });
+
+  it.each([
+    ['create', claimed],
+    ['update', `${claimed} && resource.data.ownerId == request.auth.uid`],
+    ['update', `${claimed} && request.resource.data.ownerId == resource.data.ownerId`],
+    ['update', `${claimed} && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])`],
+    ['update', `${claimed} && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])`],
+    ['update', `${claimed} && !('ownerId' in request.resource.data.diff(resource.data).affectedKeys())`],
+    ['update', `${claimed} && request.resource.data['ownerId'] == resource.data['ownerId']`],
+    [
+      'update',
+      `${claimed} && request.auth.token.org == request.resource.data.org && request.resource.data.ownerId == resource.data.ownerId`,
+    ],
+    [
+      'update',
+      `get(/databases/$(database)/documents/users/$(request.auth.uid)).data.org == resource.data.org && ${valid}`,
+    ],
+    ['write', `resource == null && ${claimed}`],
+    ['write', `request.method == 'create' && ${claimed}`],
+    ['update', `resource.data.ownerId == null && ${claimed}`],
+    ['update', `resource.data.roles[request.auth.uid] != null && ${valid}`],
+    ['update', `resource.data.roles[request.auth.uid] in ['editor', 'owner'] && ${valid}`],
+  ])('stays quiet when the stored owner cannot change: %s `%s`', (operations, condition) => {
+    expectNoAccessFinding(check(`allow ${operations}: if ${condition};`));
+  });
+});
+
+describe('common secure rules', () => {
+  const documents = '/databases/$(database)/documents';
+
+  // Patterns from the Firebase documentation and from everyday projects.
+  it.each([
+    [
+      'roles kept in a map on the document',
+      `function getRole(rsc) { return rsc.data.roles[request.auth.uid]; }
+       function isOneOf(rsc, roles) { return request.auth != null && getRole(rsc) in roles; }
+       function isNewStory() { return resource == null && request.resource.data.roles[request.auth.uid] == 'owner'; }
+       match /stories/{story} {
+         allow create: if isNewStory() && request.resource.data.title is string;
+         allow update: if isOneOf(resource, ['writer', 'owner']) && request.resource.data.title is string;
+         allow delete: if isOneOf(resource, ['owner']);
+         allow get: if isOneOf(resource, ['owner', 'writer', 'reader']);
+       }`,
+    ],
+    [
+      'role looked up through a let binding',
+      `function user() { let u = get(${documents}/users/$(request.auth.uid)).data; return u; }
+       match /articles/{id} {
+         allow read: if resource.data.published == true || user().role == 'editor';
+         allow create, update: if user().role == 'editor' && request.resource.data.title is string;
+       }`,
+    ],
+    [
+      'membership of a parent document',
+      `function isMember(id) { return request.auth.uid in get(${documents}/chats/$(id)).data.members; }
+       match /chats/{chatId}/messages/{messageId} {
+         allow get: if isMember(chatId);
+         allow create: if isMember(chatId) && request.resource.data.senderId == request.auth.uid
+           && request.resource.data.text is string;
+         allow delete: if resource.data.senderId == request.auth.uid;
+       }`,
+    ],
+    [
+      'owner check with immutable fields',
+      `function unchanged(field) { return request.resource.data[field] == resource.data[field]; }
+       match /orders/{orderId} {
+         allow get: if resource.data.userId == request.auth.uid || request.auth.token.admin == true;
+         allow create: if request.resource.data.userId == request.auth.uid && request.resource.data.total is number;
+         allow update: if request.resource.data.userId == request.auth.uid && unchanged('userId')
+           && request.resource.data.total is number;
+       }`,
+    ],
+    [
+      'verified staff email domain',
+      `function isStaff() {
+         return request.auth.token.email_verified && request.auth.token.email.matches('.*@example[.]com$');
+       }
+       match /reports/{id} {
+         allow read: if isStaff();
+         allow create, update: if isStaff() && request.resource.data.title.size() < 100;
+       }`,
+    ],
+    [
+      'public profile next to an owner check',
+      `match /users/{userId} {
+         allow get: if get(${documents}/settings/$(userId)).data.isPublic == true || request.auth.uid == userId;
+         allow create, update: if request.auth.uid == userId && request.resource.data.name is string;
+       }`,
+    ],
+  ])('stays quiet: %s', (_name, body) => {
+    const findings = auditFirestoreRules(`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents { ${body} }
+}`).findings;
+    // FS-RULE-012 is about the cost of lookups, not about access.
+    expect(findings.filter((f) => f.ruleId !== 'FS-RULE-012')).toEqual([]);
+  });
+});
+
 describe('spoofed owner on create', () => {
   const title = "request.resource.data.title is string";
 
@@ -336,6 +550,7 @@ describe('syntax that used to hide a rule', () => {
     ['allow read: if /* why? ; */ true;', 'a comment in the condition'],
     ['allow\n read\n :\n if\n true\n ;', 'one word per line'],
     ['allow read: if true', 'a missing semicolon'],
+    ['allow read: if isUser(postId)\n allow delete: if true;', 'a missing semicolon before another allow'],
   ])('still flags `%s` (%s)', (allow) => {
     expect(check(allow)).toContain('FS-RULE-001');
   });

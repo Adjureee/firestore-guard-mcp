@@ -77,15 +77,15 @@
             <span>firestore-guard-mcp audit . --fail-on high</span>
           </div>
           <pre><code><span class="t-dim">$ firestore-guard-mcp audit ./saas-app --fail-on high</span>
-Score: <span class="t-crit">34/100 (Grade F)</span> | Total: 3
+Score: <span class="t-crit">47/100 (Grade F)</span> | Total: 3
 
-<span class="t-crit">[CRITICAL] FS-RULE-001</span>: Unrestricted public access (line 22)
+<span class="t-crit">[CRITICAL] FS-RULE-001</span>: Unrestricted public access (line 12)
   Code: allow read: if true;
   Fix:  Require auth, ownership, or role checks.
 
-<span class="t-high">[HIGH] FS-RULE-006</span>: Create vs. update validation bypass (line 16)
-  Code: allow update: if request.auth.uid == userId;
-  Fix:  Lock immutable fields with diff().affectedKeys().
+<span class="t-high">[HIGH] FS-RULE-004</span>: Broad authenticated write (line 13)
+  Code: allow delete: if isAdmin() || isSignedIn();
+  Fix:  Verify document ownership or custom claims.
 
 <span class="t-med">[MEDIUM] FS-IDX-004</span>: Redundant prefix composite index
   Fix:  Remove orders[0]; covered by orders[1].</code></pre>
@@ -340,7 +340,7 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
               <tr data-sev="critical"><td><code>FS-RULE-001</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Unrestricted public access (<code>if true</code>, an always-true <code>||</code> branch, or missing <code>if</code> condition)</td></tr>
               <tr data-sev="critical"><td><code>FS-RULE-002</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Overly permissive recursive wildcard (<code>match /{document=**}</code>)</td></tr>
               <tr data-sev="high"><td><code>FS-RULE-003</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Missing or legacy <code>rules_version</code> (not <code>'2'</code>)</td></tr>
-              <tr data-sev="high"><td><code>FS-RULE-004</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Broad authenticated write (<code>request.auth != null</code> without ownership/role check, even behind a stronger <code>||</code> branch)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-004</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Write without an ownership/role check, even behind a stronger <code>||</code> branch, or an <code>update</code> that trusts the owner ID in <code>request.resource.data</code></td></tr>
               <tr data-sev="high"><td><code>FS-RULE-005</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td><code>request.auth.token.email</code> checked without <code>email_verified</code></td></tr>
               <tr data-sev="high"><td><code>FS-RULE-006</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td><code>create</code> vs. <code>update</code> validation bypass (validated on create, unvalidated on update)</td></tr>
               <tr data-sev="high"><td><code>FS-RULE-007</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Privilege escalation via user-supplied <code>request.resource.data</code> or unprotected <code>role</code>/<code>isAdmin</code></td></tr>

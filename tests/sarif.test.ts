@@ -94,6 +94,13 @@ describe('formatSarif', () => {
     expect(Object.fromEntries(levels)).toEqual({ critical: 'error', high: 'error', medium: 'warning', low: 'note' });
   });
 
+  it('gives each rule the level of its severity', () => {
+    const level = { critical: 'error', high: 'error', medium: 'warning', low: 'note', info: 'note' };
+    for (const rule of parse(formatSarif(rulesReport, BASE)).rules) {
+      expect(rule.defaultConfiguration.level).toBe(level[RULE_CATALOG[rule.id]!.severity]);
+    }
+  });
+
   it('writes paths relative to the base folder, as percent-encoded URIs with forward slashes', () => {
     const uris = parse(formatSarif(projectReport, BASE)).results.map(
       (r) => `${r.ruleId.slice(0, 6)} ${r.locations[0]!.physicalLocation.artifactLocation.uri}`,

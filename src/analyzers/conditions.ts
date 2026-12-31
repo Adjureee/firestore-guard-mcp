@@ -21,7 +21,8 @@ export interface FunctionScope {
 
 /** Shared by every condition in one file, so hostile input cannot multiply its way to a hang. */
 export interface AnalysisBudget {
-  remainingChars: number;
+  /** One unit per character expanded and per pair of ways combined. */
+  remainingWork: number;
 }
 
 export interface Expansion {
@@ -36,7 +37,7 @@ export const Check = {
   AUTH: 1,
   /** Something that is not about authentication. */
   OTHER: 2,
-  /** Which user is calling: ownership, membership, role, or claim. */
+  /** Which user is calling, proven against something the caller cannot choose. */
   IDENTITY: 4,
   /**
    * A caller cannot create a document in someone else's name: the caller is tied to the
@@ -49,7 +50,20 @@ export const Check = {
   NO_OWNER_FIELD: 32,
   EMAIL: 64,
   EMAIL_VERIFIED: 128,
+  /** Reads a field of a stored document, so the document itself decides who gets in. */
+  DATA: 256,
+  /**
+   * Which user is calling, but proven only against the incoming document. Enough on create.
+   * On update the caller can write their own ID over someone else's.
+   */
+  CLAIMED: 512,
 } as const;
+
+/** How many different claims on the incoming document one condition can keep apart. */
+const MAX_TRACKED_CLAIMS = 3;
+const CLAIM_SHIFT = 10;
+const LOCK_SHIFT = CLAIM_SHIFT + MAX_TRACKED_CLAIMS;
+const TRACKING = (1 << (LOCK_SHIFT + MAX_TRACKED_CLAIMS)) - (1 << CLAIM_SHIFT);
 
 /** Flag set -> readable text of one way in that has exactly those flags. */
 export type WaysIn = Map<number, string>;
@@ -65,7 +79,7 @@ const MAX_CALL_DEPTH = 20;
 const MAX_NESTING = 200;
 const MAX_WAY_TEXT = 160;
 
-export const DEFAULT_BUDGET_CHARS = 4_000_000;
+export const DEFAULT_WORK_BUDGET = 4_000_000;
 
 const OWNER_FIELD =
   /^(?:owner|author|creator|user|sender|customer|(?:created|posted|added|submitted|uploaded)_?by|uid)(?:_?(?:id|uid))?$/i;
@@ -82,7 +96,11 @@ const COMMON_CLAIMS = new Set([
   'iss',
   'aud',
   'size',
+  'keys',
+  'values',
 ]);
+/** Claims every user of some sign-in method has. Only their value tells one user from another. */
+const PERSONAL_CLAIMS = new Set(['email', 'phone_number', 'sub', 'user_id']);
 
 export function isOwnerField(name: string): boolean {
   return OWNER_FIELD.test(name);
@@ -257,8 +275,8 @@ export function expandCondition(expr: string, scope: FunctionScope, budget: Anal
     variables: ReadonlyMap<string, string>,
     depth: number,
   ): string => {
-    budget.remainingChars -= source.length;
-    if (depth > MAX_CALL_DEPTH || budget.remainingChars < 0) {
+    budget.remainingWork -= source.length;
+    if (depth > MAX_CALL_DEPTH || budget.remainingWork < 0) {
       complete = false;
       return source;
     }
@@ -269,7 +287,7 @@ export function expandCondition(expr: string, scope: FunctionScope, budget: Anal
     let memberAccess = false;
 
     for (let i = 0; i < tokens.length; i += 1) {
-      if (budget.remainingChars < 0) {
+      if (budget.remainingWork < 0) {
         complete = false;
         return out + textOf(tokens, i, tokens.length);
       }
@@ -283,8 +301,8 @@ export function expandCondition(expr: string, scope: FunctionScope, budget: Anal
         const fn = isCall ? findFunction(fromScope, token.text) : undefined;
         const close = brackets.get(open);
         if (fn && close !== undefined) {
-          const args = splitArguments(tokens, brackets, open + 1, close).map((arg) =>
-            expand(arg, fromScope, variables, depth),
+          const args = splitOn(tokens, brackets, open + 1, close, ',').map(([a, b]) =>
+            expand(textOf(tokens, a, b).trim(), fromScope, variables, depth),
           );
           out += callFunction(fn, args, depth + 1);
           i = close;
@@ -292,7 +310,7 @@ export function expandCondition(expr: string, scope: FunctionScope, budget: Anal
         }
         const value = isCall ? undefined : variables.get(token.text);
         if (value !== undefined) {
-          budget.remainingChars -= value.length;
+          budget.remainingWork -= value.length;
           out += asOperand(value);
           continue;
         }
@@ -317,45 +335,57 @@ export function expandCondition(expr: string, scope: FunctionScope, budget: Anal
   return { text: expand(expr, scope, new Map(), 0).trim(), complete };
 }
 
-function splitArguments(
+/** Splits a range on an operator that is not inside brackets. */
+function splitOn(
   tokens: Token[],
   brackets: Map<number, number>,
   from: number,
   to: number,
-): string[] {
-  const args: string[] = [];
+  operator: string,
+): Array<[number, number]> {
+  const parts: Array<[number, number]> = [];
   let start = from;
   for (let i = from; i < to; i += 1) {
     const close = brackets.get(i);
     if (close !== undefined) {
       i = close;
-    } else if (tokens[i]!.kind === 'op' && tokens[i]!.text === ',') {
-      args.push(textOf(tokens, start, i).trim());
+    } else if (tokens[i]!.kind === 'op' && tokens[i]!.text === operator) {
+      parts.push([start, i]);
       start = i + 1;
     }
   }
-  args.push(textOf(tokens, start, to).trim());
-  return args;
+  parts.push([start, to]);
+  return parts;
 }
 
 /** Parenthesizes anything that could change meaning when dropped into a larger expression. */
 function asOperand(value: string): string {
   const text = value.trim();
-  return /^[\w.]+$/.test(text) ? text : `(${text})`;
+  return /^[\w.]+$/.test(text) || LITERAL.test(text) ? text : `(${text})`;
 }
 
 type Condition =
   | { kind: 'constant'; value: boolean }
-  | { kind: 'test'; text: string }
+  | { kind: 'test'; text: string; compares: boolean }
   | { kind: 'not'; of: Condition }
   | { kind: 'and' | 'or'; of: Condition[]; whenTrue?: WaysIn; whenFalse?: WaysIn };
+
+interface Reading {
+  budget: AnalysisBudget;
+  /** Fields of the incoming document that a test holds against the caller, one entry per kind of test. */
+  claims: string[][];
+}
 
 /**
  * Works out every way the condition can be satisfied, as the set of checks each way makes.
  * Ways with the same checks are merged, so the result stays small however many `||`
  * and `&&` the condition combines.
  */
-export function analyzeCondition(expr: string): ConditionAnalysis {
+export function analyzeCondition(
+  expr: string,
+  budget: AnalysisBudget = { remainingWork: DEFAULT_WORK_BUDGET },
+): ConditionAnalysis {
+  const reading: Reading = { budget, claims: [] };
   const tokens = tokenize(expr);
   const brackets = matchBrackets(tokens);
   const bracketCount = tokens.filter((t) => t.kind === 'op' && /^(?:\$?\(|[)[\]{}])$/.test(t.text)).length;
@@ -363,22 +393,6 @@ export function analyzeCondition(expr: string): ConditionAnalysis {
 
   const isOp = (index: number, text: string): boolean =>
     tokens[index]?.kind === 'op' && tokens[index]!.text === text;
-
-  /** Splits on an operator that is not inside brackets. */
-  const splitOn = (from: number, to: number, operator: string): Array<[number, number]> => {
-    const parts: Array<[number, number]> = [];
-    let start = from;
-    for (let i = from; i < to; i += 1) {
-      const close = brackets.get(i);
-      if (close !== undefined) i = close;
-      else if (isOp(i, operator)) {
-        parts.push([start, i]);
-        start = i + 1;
-      }
-    }
-    parts.push([start, to]);
-    return parts;
-  };
 
   /** Finds the `?` and matching `:` of a conditional expression, if this range is one. */
   const findTernary = (from: number, to: number): [number, number] | undefined => {
@@ -411,7 +425,7 @@ export function analyzeCondition(expr: string): ConditionAnalysis {
 
     if (from >= to || nesting > MAX_NESTING) {
       complete = false;
-      return { kind: 'test', text: from >= to ? '' : textOf(tokens, from, to) };
+      return { kind: 'test', text: from >= to ? '' : textOf(tokens, from, to), compares: false };
     }
 
     const ternary = findTernary(from, to);
@@ -431,15 +445,15 @@ export function analyzeCondition(expr: string): ConditionAnalysis {
       ['||', 'or'],
       ['&&', 'and'],
     ] as const) {
-      const parts = splitOn(from, to, operator);
+      const parts = splitOn(tokens, brackets, from, to, operator);
       if (parts.length > 1) {
         return { kind, of: parts.map(([a, b]) => parse(a, b, nesting + 1)) };
       }
     }
 
-    // `(a || b) == true` hides a disjunction inside a comparison.
+    // `(a || b) == true` hides a disjunction, and `(a != null) == true` a comparison.
     for (const operator of ['==', '!='] as const) {
-      const sides = splitOn(from, to, operator);
+      const sides = splitOn(tokens, brackets, from, to, operator);
       if (sides.length !== 2) continue;
       const [first, second] = sides.map(([a, b]) => textOf(tokens, a, b).trim());
       if (first === second && LITERAL.test(first!)) {
@@ -449,7 +463,7 @@ export function analyzeCondition(expr: string): ConditionAnalysis {
         const literal = textOf(tokens, other![0], other![1]).trim();
         if (literal !== 'true' && literal !== 'false') continue;
         const inner = parse(side![0], side![1], nesting + 1);
-        if (inner.kind === 'test') continue;
+        if (inner.kind === 'test' && !inner.compares) continue;
         const sameSense = (literal === 'true') === (operator === '==');
         return sameSense ? inner : { kind: 'not', of: inner };
       }
@@ -461,7 +475,11 @@ export function analyzeCondition(expr: string): ConditionAnalysis {
 
     const text = textOf(tokens, from, to).replace(/\s+/g, ' ');
     if (text === 'true' || text === 'false') return { kind: 'constant', value: text === 'true' };
-    return { kind: 'test', text };
+    const fields = claimedFields(text);
+    if (fields.length > 0 && claimIndex(reading, fields) === -1 && reading.claims.length < MAX_TRACKED_CLAIMS) {
+      reading.claims.push(fields);
+    }
+    return { kind: 'test', text, compares: hasComparison(from, to) };
   };
 
   const hasComparison = (from: number, to: number): boolean => {
@@ -475,24 +493,25 @@ export function analyzeCondition(expr: string): ConditionAnalysis {
   };
 
   const root = parse(0, tokens.length, 0);
-  return { ways: waysIn(root, true), complete };
+  const ways = waysIn(root, true, reading);
+  return { ways, complete: complete && budget.remainingWork >= 0 };
 }
 
-function waysIn(node: Condition, wanted: boolean): WaysIn {
+function waysIn(node: Condition, wanted: boolean, reading: Reading): WaysIn {
   switch (node.kind) {
     case 'constant':
       return node.value === wanted ? new Map([[0, '']]) : new Map();
     case 'test':
-      return new Map([[checksOf(node.text, wanted), wanted ? node.text : `!(${node.text})`]]);
+      return new Map([[checksOf(node.text, wanted, reading), wanted ? node.text : `!(${node.text})`]]);
     case 'not':
-      return waysIn(node.of, !wanted);
+      return waysIn(node.of, !wanted, reading);
     default: {
       const key = wanted ? 'whenTrue' : 'whenFalse';
       const known = node[key];
       if (known) return known;
-      const parts = node.of.map((child) => waysIn(child, wanted));
+      const parts = node.of.map((child) => waysIn(child, wanted, reading));
       // By De Morgan, a negated `&&` is satisfied like an `||`, and the reverse.
-      const result = (node.kind === 'or') === wanted ? eitherOf(parts) : allOf(parts);
+      const result = (node.kind === 'or') === wanted ? eitherOf(parts) : allOf(parts, reading.budget);
       node[key] = result;
       return result;
     }
@@ -507,13 +526,15 @@ function eitherOf(parts: WaysIn[]): WaysIn {
   return result;
 }
 
-function allOf(parts: WaysIn[]): WaysIn {
+function allOf(parts: WaysIn[], budget: AnalysisBudget): WaysIn {
   let result: WaysIn = new Map([[0, '']]);
   for (const part of parts) {
+    budget.remainingWork -= result.size * part.size;
+    if (budget.remainingWork < 0) return result;
     const next: WaysIn = new Map();
     for (const [leftChecks, leftText] of result) {
       for (const [rightChecks, rightText] of part) {
-        const checks = leftChecks | rightChecks;
+        const checks = settleClaims(leftChecks | rightChecks);
         const existing = next.get(checks);
         if (existing !== undefined && existing.length <= leftText.length) continue;
         keepShortest(next, checks, joinText(leftText, rightText));
@@ -522,6 +543,13 @@ function allOf(parts: WaysIn[]): WaysIn {
     result = next;
   }
   return result;
+}
+
+/** A claim on a field that this same way keeps from changing is as good as reading the stored field. */
+function settleClaims(checks: number): number {
+  const locked = (checks >> CLAIM_SHIFT) & (checks >> LOCK_SHIFT) & ((1 << MAX_TRACKED_CLAIMS) - 1);
+  if (!locked && !(checks & Check.IDENTITY)) return checks;
+  return (checks | Check.IDENTITY) & ~(Check.CLAIMED | TRACKING);
 }
 
 function keepShortest(ways: WaysIn, checks: number, text: string): void {
@@ -537,82 +565,267 @@ function joinText(left: string, right: string): string {
 }
 
 const LITERAL = /^(?:-?\d+(?:\.\d+)?|'[^'\\]*'|"[^"\\]*"|null)$/;
-const UID = 'request\\.auth\\.uid';
+const MENTIONS_CALLER = /\brequest\.auth\b/;
+const READS_STORED = /(?<![\w.])resource\.data\b/;
+/** `getAfter()` sees the database as this very request would leave it. */
+const READS_INCOMING = /\brequest\.resource\.data\b|\b(?:get|exists)After\s*\(/;
+const LISTS_UID = /^\[\s*request\.auth\.uid\s*\]$/;
+
+/** Writes field access one way, so `data['uid']` and `data.get('uid', null)` read like `data.uid`. */
+function normalize(source: string): string {
+  return source
+    .replace(/\s*\.\s*/g, '.')
+    .replace(
+      /\.(data|token)\.get\(\s*(['"])([A-Za-z_]\w*)\2\s*,\s*(?:null|true|false|-?\d+|'[^']*'|"[^"]*"|\[\]|\{\})\s*\)/g,
+      '.$1.$3',
+    )
+    .replace(/\.auth\[\s*(['"])(\w+)\1\s*\]/g, '.auth.$2')
+    .replace(/\.(data|token)\[\s*(['"])([A-Za-z_]\w*)\2\s*\]/g, '.$1.$3');
+}
+
+/** Firestore allows at most 20 lookups in one request. */
+export const MAX_LOOKUPS = 25;
+
+/**
+ * Distinct document lookups, up to MAX_LOOKUPS. Firestore bills repeated reads of one document
+ * once per request.
+ */
+export function findLookups(expr: string): string[] {
+  const lookups = new Set<string>();
+  for (const call of expr.matchAll(/(?<![\w.])(?:get|exists|getAfter|existsAfter)\s*\(/g)) {
+    if (lookups.size === MAX_LOOKUPS) break;
+    let depth = 0;
+    let end = call.index;
+    do {
+      if (expr[end] === '(') depth += 1;
+      else if (expr[end] === ')') depth -= 1;
+      end += 1;
+    } while (end < expr.length && (depth > 0 || end < call.index + call[0].length));
+    lookups.add(expr.slice(call.index, end).replace(/\s+/g, ''));
+  }
+  return [...lookups];
+}
+
+/** Fields of the incoming document that a test about the caller reads. */
+function claimedFields(source: string): string[] {
+  const text = normalize(source);
+  if (!MENTIONS_CALLER.test(text)) return [];
+  const fields = [...text.matchAll(/\brequest\.resource\.data\.(\w+)/g)].map((match) => match[1]!);
+  return [...new Set(fields)].sort();
+}
+
+function claimIndex(reading: Reading, fields: string[]): number {
+  return reading.claims.findIndex((claim) => claim.join() === fields.join());
+}
+
+/** The strings in a list literal, or undefined when the list is not written out in the rules. */
+function listedNames(source: string): string[] | undefined {
+  const names: string[] = [];
+  const rest = source.replace(/'([^']*)'|"([^"]*)"/g, (_, single?: string, double?: string) => {
+    names.push(single ?? double ?? '');
+    return '';
+  });
+  return /^[\s()[\],]*$/.test(rest.replace(/\.(?:concat|toSet)\b/g, '')) ? names : undefined;
+}
+
+/** Whether this test rules out that the write replaces someone's value of a field with another one. */
+function keepsField(test: Test, holds: boolean, field: string): boolean {
+  const { subject, left, right, operator } = test;
+  const stored = `resource.data.${field}`;
+  // There is no document yet, or it has no value here.
+  if (operator === 'exists') return !holds && (subject === 'resource' || subject === stored);
+  if (operator === '==') {
+    const sides = [left, right];
+    const creates = sides.includes('request.method') && /^['"]create['"]$/.test(left === 'request.method' ? right! : left!);
+    return holds && (creates || (sides.includes(stored) && sides.includes(`request.${stored}`)));
+  }
+  const affected = /^(?:request\.)?resource\.data\.diff(?:request\.)?resource\.data\.affectedKeys(?:\.(hasOnly|hasAny))?(.*)$/;
+  const [, call, list] = affected.exec((operator === 'in' ? right! : subject).replace(/[()\s]/g, '')) ?? [];
+  if (list === undefined || !READS_STORED.test(subject) || !READS_INCOMING.test(subject)) return false;
+  const names = listedNames(operator === 'in' ? left! : list);
+  if (!names) return false;
+  if (call === 'hasOnly') return holds && !names.includes(field);
+  return (call === 'hasAny' || operator === 'in') && !holds && names.includes(field);
+}
 
 /** Classifies a single test, such as `request.auth.uid == userId`. */
-function checksOf(source: string, wanted: boolean): number {
-  const text = source.replace(/\s*\.\s*/g, '.');
-  const aboutAuth = /\brequest\.auth\b/.test(text);
-  let checks: number = aboutAuth ? Check.AUTH : Check.OTHER;
+function checksOf(source: string, wanted: boolean, reading: Reading): number {
+  const text = normalize(source);
+  const aboutCaller = MENTIONS_CALLER.test(text);
+  const test = readTest(text);
+  // Being on a list lets someone in. Not being on one (`!=`, `== false`, `!`) lets in everyone else.
+  const holds = wanted !== test.negated;
+  let checks: number = aboutCaller ? Check.AUTH : Check.OTHER;
 
   if (/\bhasOnly\s*\(/.test(text) || /\.diff\s*\(/.test(text)) checks |= Check.FIELDS;
   if (/\brequest\.auth\.token\.email\b/.test(text)) checks |= Check.EMAIL;
   if (/\brequest\.auth\.token\.email_verified\b/.test(text)) checks |= Check.EMAIL_VERIFIED;
 
   // `resource` is null on create, so a test that reads it can never pass there.
-  if (/(?<![\w.])resource\.data\b/.test(text)) checks |= Check.OWNER_BOUND;
+  if (READS_STORED.test(text)) checks |= Check.OWNER_BOUND;
 
-  const allowedKeys = /\brequest\.resource\.data\.keys\(\)\.hasOnly\(([\s\S]*)/.exec(text);
-  if (wanted && allowedKeys) {
-    const names = allowedKeys[1]!.match(/[\w.]+/g) ?? [];
-    if (!names.some(isOwnerField)) checks |= Check.NO_OWNER_FIELD;
+  const allowedKeys = /^request\.resource\.data\.keys\(\)\.hasOnly\(([\s\S]*)\)$/.exec(test.subject);
+  const names = allowedKeys && holds ? listedNames(allowedKeys[1]!) : undefined;
+  if (names && !names.some(isOwnerField)) checks |= Check.NO_OWNER_FIELD;
+
+  reading.claims.forEach((fields, index) => {
+    if (fields.every((field) => keepsField(test, holds, field))) checks |= 1 << (LOCK_SHIFT + index);
+  });
+
+  if (!aboutCaller) return dependsOnStoredData(test, holds) ? checks | Check.DATA : checks;
+  if (!holds) return checks;
+
+  const { proofs, tiesNewDocument } = identify(text, test);
+  if (tiesNewDocument) checks |= Check.OWNER_BOUND;
+  if (proofs.some((parts) => !restsOnIncoming(parts))) return checks | Check.IDENTITY;
+  if (proofs.length === 0) return checks;
+  const claim = claimIndex(reading, claimedFields(text));
+  return checks | Check.CLAIMED | (claim === -1 ? 0 : 1 << (CLAIM_SHIFT + claim));
+}
+
+/** Whether the stored documents decide the outcome. A test that any document passes does not count. */
+function dependsOnStoredData({ subject, left, right, operator }: Test, holds: boolean): boolean {
+  if (operator === 'exists') return subject === 'resource' && !holds;
+  if (operator === 'is' || (left !== undefined && left === right) || /\.size\(\)/.test(subject)) return false;
+  return /(?<![\w.])resource\.data\.(?!(?:keys|values|diff)\b)\w/.test(subject) || findLookups(subject).length > 0;
+}
+
+/**
+ * Finds what ties the caller to something in this test. Each proof lists the text it rests on,
+ * most telling part first. No proof means that every signed-in user could pass.
+ */
+function identify(text: string, test: Test): { proofs: string[][]; tiesNewDocument: boolean } {
+  const { subject, left, right, operator } = test;
+  if (operator === 'is') return { proofs: [], tiesNewDocument: false };
+
+  // Comparing the caller with the caller, as in `isOwner(request.auth.uid)`, proves nothing.
+  const isIndependent = (side: string): boolean => !MENTIONS_CALLER.test(side) && !/^(?:''|"")$/.test(side);
+  const equals: string[] = [];
+  const contains: string[] = [];
+  const looksUp: string[][] = findLookups(text)
+    .filter((lookup) => /\$\([^$]*\brequest\.auth\./.test(lookup))
+    .map((lookup) => [lookup, text]);
+
+  const indexed = /^([\s\S]*[\w)\]])\[\s*request\.auth\.uid\s*\]/.exec(text)?.[1];
+  if (indexed && isIndependent(indexed)) looksUp.push([indexed, text]);
+
+  if (left !== undefined && right !== undefined) {
+    if (operator === '==' && holdsUid(left)) equals.push(right);
+    if (operator === '==' && holdsUid(right)) equals.push(left);
+    if (operator === 'in' && holdsUid(left)) contains.push(right);
+    if (operator === 'in' && LISTS_UID.test(right)) equals.push(left);
+  } else if (operator === undefined) {
+    const [, receiver, method, argument] = /^([\s\S]*)\.(matches|hasAny|hasAll|hasOnly)\(([\s\S]*)\)$/.exec(subject) ?? [];
+    if (method === 'matches') {
+      // A pattern with alternatives, such as `uid + '|.*'`, may match without the ID.
+      if (holdsUid(argument!) && !argument!.includes('|')) equals.push(receiver!);
+    } else if (method) {
+      if (LISTS_UID.test(withoutParentheses(argument!))) contains.push(receiver!);
+      if (LISTS_UID.test(withoutParentheses(receiver!))) contains.push(argument!);
+    }
   }
 
-  if (!aboutAuth) return checks;
+  const same = equals.filter(isIndependent);
+  const listed = contains.filter(isIndependent);
+  const claimed = testsClaim(text, test, isIndependent) ? [[text]] : [];
+  const members = [...listed.map((side) => [side]), ...looksUp];
 
-  // Being on a list lets someone in. Not being on one (`!=`, `== false`, `!`) lets in everyone else.
-  const { left, right, operator } = splitComparison(text);
-  let affirmative = wanted;
-  if (operator === '!=') affirmative = !affirmative;
-  if (left === 'false' || right === 'false') affirmative = !affirmative;
-  if (!affirmative || left === 'null' || right === 'null') return checks;
-  // Comparing the caller with the caller, as in `isOwner(request.auth.uid)`, proves nothing.
-  if (left?.startsWith('request.auth.') && right?.startsWith('request.auth.')) return checks;
-
-  const comparesUid =
-    operator !== undefined &&
-    ((left === 'request.auth.uid' && !isEmptyString(right)) ||
-      (right === 'request.auth.uid' && !isEmptyString(left)));
-  const listsUid =
-    new RegExp(`\\b${UID}\\s+in\\b`).test(text) || new RegExp(`\\[\\s*${UID}\\s*\\]`).test(text);
-  const looksUpCaller = /(?<![\w.])(?:get|exists|getAfter|existsAfter)\s*\(/.test(text);
-  const claims = [...text.matchAll(/\brequest\.auth\.token\.(\w+)/g)].map((match) => match[1]!);
-  const testsClaim =
-    /\brequest\.auth\.token(?:\s*\[|\.firebase\.tenant\b)/.test(text) || claims.some((claim) => !COMMON_CLAIMS.has(claim));
-
-  if (comparesUid || listsUid || looksUpCaller || testsClaim) checks |= Check.IDENTITY;
-
-  const tiedToNewDocument = /\brequest\.resource\.data\b/.test(text) && (listsUid || looksUpCaller);
-  const fixedList = new RegExp(`\\b${UID}\\s+in[\\s(]*\\[`).test(text);
-  const privileged = PRIVILEGED.test(text.replace(/\brequest\.auth\b/g, '')) && (listsUid || looksUpCaller);
-  if (comparesUid || testsClaim || tiedToNewDocument || fixedList || privileged) checks |= Check.OWNER_BOUND;
-
-  return checks;
+  const incoming = /\brequest\.resource\.data\b/.test(text);
+  const fixedList = operator === 'in' && listed.some((side) => side.startsWith('['));
+  const privileged = PRIVILEGED.test(text.replace(/\brequest\.auth\b/g, ''));
+  return {
+    proofs: [...same.map((side) => [side]), ...members, ...claimed],
+    tiesNewDocument:
+      same.length > 0 || claimed.length > 0 || (members.length > 0 && (incoming || fixedList || privileged)),
+  };
 }
 
-function isEmptyString(text: string | undefined): boolean {
-  return text === "''" || text === '""';
+/** Whether the test depends on a token claim that tells this user from other signed-in users. */
+function testsClaim(text: string, test: Test, isIndependent: (side: string) => boolean): boolean {
+  const { left, right, operator } = test;
+  if (operator === 'exists') return false;
+  if (left !== undefined && !isIndependent(left) && !isIndependent(right!)) return false;
+
+  const names = [...text.matchAll(/\brequest\.auth\.token\.(\w+)/g)].map((match) => match[1]!);
+  const isCustom = (name: string): boolean => !COMMON_CLAIMS.has(name) && !PERSONAL_CLAIMS.has(name);
+  if (names.some(isCustom) || /\brequest\.auth\.token(?:\[|\.firebase\.tenant\b)/.test(text)) return true;
+
+  // `'admin' in request.auth.token`
+  if (/\brequest\.auth\.token(?:\.keys\(\)|\)*$)/.test(text)) {
+    return [...text.matchAll(/'(\w+)'|"(\w+)"/g)].some((match) => isCustom(match[1] ?? match[2]!));
+  }
+
+  const matchesPattern = /\.matches\(/.test(text) && !/\.matches\(\s*(['"])[.*+^$]*\1\s*\)/.test(text);
+  const comparesValue = operator === '==' || operator === 'in' || matchesPattern;
+  return comparesValue && !/\.size\(\)/.test(text) && names.some((name) => PERSONAL_CLAIMS.has(name));
 }
 
-function splitComparison(text: string): { left?: string; right?: string; operator?: '==' | '!=' } {
+/** Whether a proof falls back on the incoming document, which the caller writes. */
+function restsOnIncoming(parts: string[]): boolean {
+  const isFixed = (part: string): boolean =>
+    READS_STORED.test(part) ||
+    findLookups(part).some((lookup) => looksUpPath(lookup) && !READS_INCOMING.test(lookup));
+  const deciding = parts.find((part) => READS_INCOMING.test(part) || isFixed(part));
+  return deciding !== undefined && !isFixed(deciding);
+}
+
+/** Whether a lookup picks its document by a wildcard of the match path. */
+function looksUpPath(lookup: string): boolean {
+  const documents = lookup.indexOf('/documents/');
+  return documents !== -1 && /\$\(\w+\)/.test(lookup.slice(documents));
+}
+
+/** `request.auth.uid`, also when joined to other text or used as a segment of a document path. */
+function holdsUid(side: string): boolean {
+  if (side.startsWith('/')) return /\$\(request\.auth\.uid\)/.test(side);
+  const tokens = tokenize(side);
+  return splitOn(tokens, matchBrackets(tokens), 0, tokens.length, '+').some(([from, to]) =>
+    /^(?:request\.auth\.uid|string\(request\.auth\.uid\))$/.test(withoutParentheses(textOf(tokens, from, to))),
+  );
+}
+
+interface Test {
+  /** The test without its comparison to `true`, `false`, or `null`. */
+  subject: string;
+  left?: string;
+  right?: string;
+  /** `exists` is a comparison to `null`. Undefined for a plain call or value. */
+  operator?: string;
+  /** The test holds when the comparison it is written as fails, as in `!=` and `== false`. */
+  negated: boolean;
+}
+
+function readTest(text: string): Test {
   const tokens = tokenize(text);
   const brackets = matchBrackets(tokens);
-  for (let i = 0; i < tokens.length; i += 1) {
-    const close = brackets.get(i);
-    if (close !== undefined) {
-      i = close;
-      continue;
-    }
-    const token = tokens[i]!;
-    if (token.kind === 'op' && (token.text === '==' || token.text === '!=')) {
-      return {
-        operator: token.text,
-        left: withoutParentheses(textOf(tokens, 0, i)),
-        right: withoutParentheses(textOf(tokens, i + 1, tokens.length)),
-      };
+  // `in` and `is` bind tighter than `==`.
+  for (const operators of [
+    ['==', '!='],
+    ['<', '>', '<=', '>=', 'in', 'is'],
+  ]) {
+    for (let i = 0; i < tokens.length; i += 1) {
+      const close = brackets.get(i);
+      if (close !== undefined) {
+        i = close;
+        continue;
+      }
+      const { kind, text: operator } = tokens[i]!;
+      if ((kind !== 'op' && kind !== 'word') || !operators.includes(operator)) continue;
+
+      const left = withoutParentheses(textOf(tokens, 0, i));
+      const right = withoutParentheses(textOf(tokens, i + 1, tokens.length));
+      const equality = operators.includes('==');
+      const constant = equality ? [right, left].find((side) => /^(?:true|false|null)$/.test(side)) : undefined;
+      const negated = operator === '!=';
+      if (constant === undefined) {
+        return { subject: text, left, right, operator: equality ? '==' : operator, negated };
+      }
+      const subject = constant === right ? left : right;
+      if (constant === 'null') return { subject, operator: 'exists', negated: !negated };
+      return { subject, negated: negated !== (constant === 'false') };
     }
   }
-  return {};
+  return { subject: withoutParentheses(text), negated: false };
 }
 
 function withoutParentheses(source: string): string {

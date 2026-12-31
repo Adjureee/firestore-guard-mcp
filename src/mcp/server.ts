@@ -206,7 +206,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       }
 
       try {
-        const report = auditFirestoreProject({ projectDir, rulesPath, indexesPath });
+        const report = auditFirestoreProject({ projectDir, rulesPath, indexesPath, maxContentBytes });
         if (!report.rulesFile && !report.indexesFile) {
           return errorResponse(
             `No firestore.rules or firestore.indexes.json found in ${report.projectDir}.`,
