@@ -571,7 +571,7 @@ button {
 
 .gate-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.25fr) minmax(20.5rem, 1fr) auto;
   align-items: center;
   gap: 1.25rem clamp(1.25rem, 3vw, 2.75rem);
   margin-top: clamp(1.75rem, 6vh, 4rem);
@@ -2525,6 +2525,21 @@ textarea,
   font-variant-ligatures: none !important;
 }
 
+/* Three columns need more room than this. */
+@media (max-width: 1160px) {
+  .gate-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .gate-side {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
 /* Tablet and down */
 @media (max-width: 960px) {
   /* The line stays on top, its steps pass below it. */
@@ -2657,18 +2672,6 @@ textarea,
 
   .cli .heading {
     margin-bottom: 0;
-  }
-
-  .gate-bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .gate-side {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
   }
 }
 
