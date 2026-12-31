@@ -113,7 +113,7 @@ describe('site/index.html', () => {
 
     const args = (html: string) =>
       [...html.matchAll(/<dt><code>([^<]+)<\/code><\/dt><dd>(.*?)<\/dd>/g)].map((m) => [m[1], text(m[2]!)]);
-    const cards = section(page, '<div class="tools">', 'class="glass scope prompt-card"')
+    const cards = section(page, '<div class="tools">', 'class="glass prompt-card"')
       .split('<h3>')
       .slice(1)
       .map((card) => ({
@@ -137,7 +137,7 @@ describe('site/index.html', () => {
     );
 
     expect(prompts).toHaveLength(1);
-    const card = section(page, 'class="glass scope prompt-card"', '<pre id="prompt-text"');
+    const card = section(page, 'class="glass prompt-card"', '<pre id="prompt-text"');
     expect(text(card)).toContain(prompts[0]!.name);
     expect(text(card)).toContain(prompts[0]!.description);
     expect(args(card)).toEqual(prompts[0]!.arguments!.map((arg) => [`${arg.name}?`, arg.description]));
@@ -203,14 +203,20 @@ describe('site/samples.js', () => {
       'FS-RULE-007@16',
       'FS-RULE-004@21',
       'FS-RULE-015@21',
-      'FS-RULE-004@23',
-      'FS-RULE-009@12',
       'FS-RULE-010@16',
     ]);
-    expect(audit(PRESETS.vulnerable).summary).toMatchObject({ score: 0, grade: 'F' });
+    expect(audit(PRESETS.vulnerable).summary).toMatchObject({ score: 2, grade: 'F' });
     expect(audit(PRESETS.hardened)).toMatchObject({ findings: [], summary: { score: 100, grade: 'A' } });
     expect(listed(PRESETS.redundant)).toEqual(['FS-IDX-004', 'FS-IDX-005', 'FS-IDX-008']);
     expect(audit(PRESETS.redundant).summary).toMatchObject({ score: 81, grade: 'B' });
+  });
+
+  it('moves the score with the first fix that the page suggests', () => {
+    expect(text(page)).toContain('In the first example, go to line 20 and change true to isSignedIn().');
+    const lines = PRESETS.vulnerable.content.split('\n');
+    expect(lines[19]).toContain('if true');
+    lines[19] = lines[19]!.replace('true', 'isSignedIn()');
+    expect(auditFirestoreRules(lines.join('\n')).summary.score).toBe(32);
   });
 
   it('silences exactly one finding in the suppressed preset', () => {

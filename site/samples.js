@@ -11,7 +11,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if isSignedIn();
+      allow get: if request.auth.uid == userId;
       allow create: if request.auth.uid == userId
         && request.resource.data.role == 'member'
         && request.resource.data.displayName is string;
@@ -22,7 +22,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isSignedIn()
         && request.resource.data.title is string;
-      allow delete: if isAdmin() || isSignedIn();
+      allow delete: if isAdmin();
     }
   }
 }`;

@@ -4,6 +4,8 @@ import { AFTER, BEFORE, PRESETS } from './samples.js';
 const MAX_BYTES = 1_048_576; // The MCP server refuses larger input too.
 const MAX_HIGHLIGHTED = 60_000; // Past this many characters, coloring on each keystroke gets slow.
 const MAX_CARDS = 200;
+/** The analyzer's own words for "this is not a rules file" and "this is not an indexes file". */
+const UNREADABLE = new Set(['FS-RULE-014', 'FS-IDX-001']);
 const RING_LENGTH = 2 * Math.PI * 52;
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
 const FILES = { rules: 'firestore.rules', indexes: 'firestore.indexes.json' };
@@ -100,6 +102,9 @@ const modeButtons = $$('[data-mode]');
 const presetButtons = $$('[data-preset]');
 
 const drafts = { rules: undefined, indexes: undefined };
+/** The last text the visitor typed or pasted, kept when an example replaces it. */
+const typed = { rules: undefined, indexes: undefined };
+const ownButton = $('#pg-own');
 let mode = 'rules';
 let auditTimer;
 let speakTimer;
@@ -116,8 +121,7 @@ function goToLine(line) {
   const lines = editor.value.split('\n');
   const start = lines.slice(0, line - 1).reduce((offset, text) => offset + text.length + 1, 0);
   editor.setSelectionRange(start, start + (lines[line - 1] ?? '').length);
-  // On a touch screen, focus would cover half the page with the keyboard.
-  if (!matchMedia('(pointer: coarse)').matches) editor.focus({ preventScroll: true });
+  focusEditor();
   const lineHeight = parseFloat(getComputedStyle(editor).lineHeight);
   editor.scrollTop = Math.max(0, (line - 1) * lineHeight - editor.clientHeight / 3);
   editor.scrollLeft = 0;
@@ -152,9 +156,10 @@ function findingCard(finding) {
   return card;
 }
 
-/** Colors each flagged line by its worst finding. Findings arrive sorted by severity. */
-function markLines(findings, lineCount) {
-  gutter.textContent = Array.from({ length: lineCount }, (_, index) => index + 1).join('\n');
+/** Colors and underlines each flagged line by its worst finding. Findings arrive sorted by severity. */
+function markLines(findings) {
+  const lines = editor.value.split('\n');
+  gutter.textContent = lines.map((_, index) => index + 1).join('\n');
   const worst = new Map();
   for (const { line, severity } of findings) {
     if (line !== undefined && !worst.has(line)) worst.set(line, severity);
@@ -167,6 +172,15 @@ function markLines(findings, lineCount) {
       return mark;
     }),
   );
+  if (editor.classList.contains('is-plain')) return;
+  for (const [line, severity] of worst) {
+    const text = (lines[line - 1] ?? '').replaceAll('\t', '  ');
+    const underline = el('span', `underline sev-${severity}`);
+    underline.style.setProperty('--line', line);
+    underline.style.setProperty('--from', text.length - text.trimStart().length);
+    underline.style.setProperty('--width', text.trim().length);
+    colors.append(underline);
+  }
 }
 
 function syncScroll() {
@@ -184,14 +198,18 @@ function showCounts(counts) {
   }
 }
 
-/** Clears the last result, so that an old score is never read as the score of this text. */
-function showRefusal(title, detail) {
+/** Shows why there is no score. An old or a hollow score would read as "safe". */
+function showRefusal(title, detail, findings = []) {
   panel.dataset.state = 'refused';
   setRing(panel);
   showCounts();
   $('#pg-time').textContent = '–';
-  markLines([], 1);
-  findingList.replaceChildren(el('li', 'empty', el('strong', '', `Not audited: ${title}.`), el('p', '', detail)));
+  markLines(findings);
+  findingList.replaceChildren(
+    el('li', 'empty', el('strong', '', `Not audited: ${title}.`), el('p', '', detail)),
+    ...findings.map(findingCard),
+  );
+  findingList.scrollTop = 0;
   syncScroll();
   speak(`Not audited: ${title}.`);
 }
@@ -206,6 +224,10 @@ function render() {
   if (highlighted) colorCode(colors, source, mode);
   else colors.replaceChildren();
 
+  if (!source.trim()) {
+    showRefusal('nothing here yet', `Paste your ${FILES[mode]} into the editor.`);
+    return;
+  }
   if (new Blob([source]).size > MAX_BYTES) {
     showRefusal('larger than 1 MiB', 'The MCP server has the same limit. The command line tool has none.');
     return;
@@ -220,6 +242,16 @@ function render() {
     return;
   }
   const { summary, findings } = report;
+  if (findings.some(({ ruleId }) => UNREADABLE.has(ruleId))) {
+    showRefusal(
+      `this is not a complete ${FILES[mode]} file`,
+      mode === 'rules'
+        ? 'Paste the whole file, with its service cloud.firestore block and every closing brace.'
+        : 'Paste the whole file, from the first brace to the last.',
+      findings,
+    );
+    return;
+  }
   const elapsed = performance.now() - started;
 
   panel.dataset.state = 'ready';
@@ -227,7 +259,7 @@ function render() {
   showCounts(summary.counts);
   $('#pg-time').textContent = `${elapsed < 0.1 ? '<0.1' : elapsed.toFixed(1)} ms`;
   const listed = findings.slice(0, MAX_CARDS);
-  markLines(listed, lineCount);
+  markLines(listed);
 
   findingList.replaceChildren(
     ...(findings.length > 0
@@ -262,6 +294,7 @@ function show(nextMode, text, presetName) {
   }
   editor.value = text;
   drafts[mode] = text;
+  ownButton.hidden = typed[mode] === undefined || typed[mode] === text;
   editor.scrollTo(0, 0);
   render();
 }
@@ -271,6 +304,20 @@ function loadPreset(name) {
 }
 
 for (const button of presetButtons) button.addEventListener('click', () => loadPreset(button.dataset.preset));
+
+/** Puts the cursor in the editor. On a touch screen that would cover half the page with the keyboard. */
+function focusEditor() {
+  if (!matchMedia('(pointer: coarse)').matches) editor.focus({ preventScroll: true });
+}
+
+ownButton.addEventListener('click', () => {
+  show(mode, typed[mode]);
+  focusEditor();
+});
+$('#pg-clear').addEventListener('click', () => {
+  show(mode, '');
+  editor.focus({ preventScroll: true });
+});
 
 for (const button of modeButtons) {
   button.addEventListener('click', () => {
@@ -288,6 +335,8 @@ for (const button of modeButtons) {
 editor.addEventListener('input', () => {
   for (const button of presetButtons) button.setAttribute('aria-pressed', 'false');
   drafts[mode] = editor.value;
+  typed[mode] = editor.value;
+  ownButton.hidden = true;
   // Small files re-audit at once. Large ones wait for a pause in typing.
   clearTimeout(auditTimer);
   if (editor.value.length < 20_000) render();
