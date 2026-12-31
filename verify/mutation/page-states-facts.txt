@@ -1,0 +1,33 @@
+$ npx vitest run tests/site.test.ts
+mutate page-states-facts
+files site/samples.js
+planted 12 of 157 possible edits (sampled, seed 3, at most 12).
+killed    10. The check failed on a planted defect.
+survived  2. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     10 of 12 caught of the defects that ran, 83.3%.
+
+survivors. Each is a defect the check did not notice.
+  site/samples.js:106  word: 'comments' becomes 'orders'
+  site/samples.js:106  word: 'comments' becomes 'userId'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    site/samples.js:82  word: 'orders' becomes 'status'. exit 1
+  killed    site/samples.js:85  word: 'userId' becomes 'status'. exit 1
+  killed    site/samples.js:85  word: 'userId' becomes 'createdAt'. exit 1
+  killed    site/samples.js:85  word: 'ASCENDING' becomes 'createdAt'. exit 1
+  killed    site/samples.js:86  word: 'status' becomes 'userId'. exit 1
+  killed    site/samples.js:86  word: 'ASCENDING' becomes 'orders'. exit 1
+  killed    site/samples.js:86  word: 'ASCENDING' becomes 'status'. exit 1
+  killed    site/samples.js:93  word: 'ASCENDING' becomes 'COLLECTION'. exit 1
+  killed    site/samples.js:94  word: 'ASCENDING' becomes 'orders'. exit 1
+  survived  site/samples.js:106  word: 'comments' becomes 'orders'
+  survived  site/samples.js:106  word: 'comments' becomes 'userId'
+  killed    site/samples.js:119  word: 'rules' becomes 'COLLECTION'. exit 1

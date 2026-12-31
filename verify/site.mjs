@@ -7,6 +7,7 @@ import { launch, serve, until, wait } from './browser.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844, mobile: true };
+const STILL = { reducedMotion: true }; // For checks that are not about motion. It halves the work.
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
 const FILES = { rules: 'firestore.rules', indexes: 'firestore.indexes.json' };
 const engine = (mode, source) =>
@@ -110,7 +111,7 @@ const CHECKS = {
     for (const path of ['/', '/privacy', '/no/such/page']) {
       await Promise.all(
         [[1440, 900], [1101, 800], [961, 800], [861, 800], [768, 1024], [701, 900], [390, 844], [320, 640]].map(async ([width, height]) => {
-          const page = await open({ width, height, mobile: width < 700 }, path);
+          const page = await open({ width, height, mobile: width < 700, ...STILL }, path);
           same(`${path} overflow at ${width}`, await page.overflow(), 0);
           // The browser itself reports the 404 status of the missing page.
           same(`${path} errors at ${width}`, page.problems.filter((p) => !(path === '/no/such/page' && p.includes('status of 404'))), []);
@@ -138,7 +139,7 @@ const CHECKS = {
   },
 
   async 'any edited text shows exactly what the analyzer finds'(open) {
-    const page = await open(DESKTOP);
+    const page = await open({ ...DESKTOP, ...STILL });
     let seed = 7;
     const random = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) >> 8) % n;
     const names = Object.keys(PRESETS);
@@ -170,12 +171,13 @@ const CHECKS = {
     const { cards, grade } = await page.eval(readPanel);
     same('loud', [cards.map((card) => card.ruleId), grade], [['FS-RULE-001'], 'Grade C']);
     await page.click('.finding-line');
-    same('selected line', await page.eval(`(() => { const e = document.querySelector('#pg-editor'); return e.value.slice(e.selectionStart, e.selectionEnd).trim(); })()`), cards[0].code);
+    const selected = `(() => { const e = document.querySelector('#pg-editor'); return e.value.slice(e.selectionStart, e.selectionEnd).trim(); })()`;
+    same('selected line', await until(page, selected, cards[0].code), cards[0].code);
     clean(page);
   },
 
   async 'each file keeps its own draft'(open) {
-    const page = await open(DESKTOP);
+    const page = await open({ ...DESKTOP, ...STILL });
     const big = `${BEFORE}\n${'// padding\n'.repeat(2500)}`;
     await put(page, big); // Over 20,000 characters, so the audit waits for a pause.
     await press(page, '[data-mode="indexes"]');
@@ -226,7 +228,7 @@ const CHECKS = {
   },
 
   async 'the hero toggle and the setup tabs work by mouse and by keyboard'(open) {
-    const page = await open(DESKTOP);
+    const page = await open({ ...DESKTOP, ...STILL });
     const shown = (list) => page.eval(`[...document.querySelectorAll(${JSON.stringify(list)} + ' [role=tab]')].map((tab) => [tab.getAttribute('aria-selected'), tab.tabIndex, !document.getElementById(tab.getAttribute('aria-controls')).hidden])`);
     const only = (count, at) => Array.from({ length: count }, (_, i) => (i === at ? ['true', 0, true] : ['false', -1, false]));
     for (const [list, count] of [['#hero-card', 2], ['.setup', 4]]) {
@@ -246,7 +248,7 @@ const CHECKS = {
   },
 
   async 'each copy button copies the block beside it'(open) {
-    const page = await open(DESKTOP);
+    const page = await open({ ...DESKTOP, ...STILL });
     // Captures the text in the page, so the check leaves the real clipboard alone.
     await page.eval(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { globalThis.copied = text; } } })`);
     const ids = await page.eval(`[...document.querySelectorAll('[data-copy]')].map((button) => button.dataset.copy)`);
@@ -261,7 +263,7 @@ const CHECKS = {
   },
 
   async 'the rule filters agree with the table for every combination'(open) {
-    const page = await open(PHONE);
+    const page = await open({ ...PHONE, ...STILL });
     const all = await page.eval(`[...document.querySelectorAll('#coverage tbody tr')].map((row) => ({ id: row.cells[0].textContent, sev: row.dataset.sev, text: row.textContent.toLowerCase() }))`);
     same('rows', all.length, 25);
     const buttons = await page.eval(`[...document.querySelectorAll('#coverage .filter')].map((group) => [...group.querySelectorAll('button')].map((b) => b.textContent.trim()))`);
@@ -306,7 +308,7 @@ const CHECKS = {
   },
 
   async 'a keyboard reaches every control and leaves the editor again'(open) {
-    const page = await open({ ...DESKTOP, reducedMotion: true });
+    const page = await open({ ...DESKTOP, ...STILL });
     const controls = await page.eval(`[...document.querySelectorAll('a[href], button, input, textarea, summary')].filter((n) => n.tabIndex >= 0 && n.checkVisibility()).map((n, i) => (n.dataset.stop = i))`);
     const reached = new Set();
     await page.eval('window.focus(); document.activeElement.blur()');
@@ -353,6 +355,8 @@ const CHECKS = {
     }
     same('left over', await page.eval(`document.querySelectorAll('${waiting}').length`), 0);
     await page.eval(`document.querySelector('.tool').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+    // The card still slides into place, so its position is only known when that ends.
+    await page.eval(`Promise.all(document.querySelector('.tool').getAnimations().map((a) => a.finished)).then(() => 0)`);
     const [x, y] = await page.eval(`(() => { const b = document.querySelector('.tool').getBoundingClientRect(); return [b.x + 40, b.y + 60]; })()`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await wait(100);
@@ -360,7 +364,7 @@ const CHECKS = {
     if (!(Math.abs(glowX - 40) <= 1 && Math.abs(glowY - 60) <= 1)) throw new Error(`The spotlight is at ${glowX}, ${glowY}`);
     clean(page);
 
-    const still = await open({ ...DESKTOP, reducedMotion: true });
+    const still = await open({ ...DESKTOP, ...STILL });
     same('moving', await still.eval(`document.getAnimations().filter((a) => a.playState === 'running').length`), 0);
     same('waiting', await still.eval(`[...document.querySelectorAll('[data-reveal], .glass')].filter((n) => getComputedStyle(n).opacity !== '1').length`), 0);
     await press(still, '[data-preset="hardened"]');
@@ -370,7 +374,7 @@ const CHECKS = {
 
   async 'text contrast is at least 4.5 to 1'(open) {
     for (const [view, path] of [[DESKTOP, '/'], [PHONE, '/'], [DESKTOP, '/privacy'], [PHONE, '/404']]) {
-      const page = await open({ ...view, reducedMotion: true }, path);
+      const page = await open({ ...view, ...STILL }, path);
       await page.eval(`document.querySelectorAll('[role=tabpanel][hidden]').forEach((n) => { n.hidden = false; }); document.querySelectorAll('details').forEach((n) => { n.open = true; })`);
       const texts = await page.eval(`(() => {
         const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -415,12 +419,7 @@ const chosen = Object.entries(CHECKS).filter(([name]) => !wanted || name.include
 if (chosen.length === 0) throw new Error(`No check is named "${wanted}"`);
 const site = await serve(new URL('../site', import.meta.url));
 const browser = await launch();
-const open = async (view, path = '/') => {
-  const page = await browser.page(view);
-  await page.goto(site.url + path);
-  return page;
-};
-let failed = 0;
+const failures = [];
 const queue = [...chosen];
 // Four at a time keeps animation timing honest on a small machine.
 await Promise.all(
@@ -428,17 +427,27 @@ await Promise.all(
     for (let next = queue.shift(); next; next = queue.shift()) {
       const [name, check] = next;
       const started = performance.now();
+      const pages = [];
+      const open = async (view, path = '/') => {
+        const page = await browser.page(view);
+        pages.push(page);
+        await page.goto(site.url + path);
+        return page;
+      };
       try {
-        await check(open);
+        const late = new Promise((_, fail) => setTimeout(fail, 60_000, new Error('No answer in 60 seconds')).unref());
+        await Promise.race([check(open), late]);
         console.log(`ok    ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`);
       } catch (error) {
-        failed += 1;
-        console.log(`FAIL  ${name}\n  ${error.message}`);
+        failures.push(`FAIL  ${name}\n  ${error.message}`);
+        console.log(failures.at(-1));
       }
+      await Promise.all(pages.map((page) => page.close().catch(() => {}))); // Idle pages still animate.
     }
   }),
 );
 await browser.close();
 site.close();
-console.log(`${chosen.length - failed} of ${chosen.length} browser checks passed`);
-process.exitCode = failed ? 1 : 0;
+if (failures.length) console.log(`\n${failures.join('\n')}`); // Again at the end, where it is easy to find.
+console.log(`${chosen.length - failures.length} of ${chosen.length} browser checks passed`);
+process.exitCode = failures.length ? 1 : 0;
