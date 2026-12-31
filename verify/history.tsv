@@ -84,3 +84,5 @@ ts	id	event	commit	hash	note	result
 2026-12-31T04:15:59Z	every-rule	sync	9512b7f	d6a73be98fb92a84	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
 2026-12-31T04:16:00Z	project-files-named	sync	9512b7f	6311271bcce5c3c1	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
 2026-12-31T04:16:01Z	page-states-facts	sync	9512b7f	b6157b39a01e808c	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:17:05Z	playground-equals-analyzer	run	54382ed	91a66977e3aae281	exit 0, 72.9 s	holds
+2026-12-31T04:18:18Z	playground-equals-analyzer	sync	54382ed	91a66977e3aae281	read the diff of 9512b7f: the page now follows the analyzer's null score. 22 of 22 browser checks pass	holds
