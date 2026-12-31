@@ -1,0 +1,30 @@
+# made by 100x verify mutate
+# command: node verify/site.mjs
+# defect: site/app.js:118 arithmetic: - becomes +
+# exit: 1
+# digest: ef2ae0ced724e7b4
+FAIL  playground-equals-analyzer. a planted defect made the check fail at site/app.js:118: arithmetic: - becomes + (exit 1)
+FAIL  deleting the suppression comment by hand brings the finding back
+  selected line
+    shown    ""
+    expected "allow read: if true;"
+ok    every page fits every width without errors (34.7 s)
+ok    each file keeps its own draft (13.2 s)
+ok    text that is not audited shows no score (7.9 s)
+ok    pasted markup stays text and nothing leaves the page (7.5 s)
+ok    each preset shows exactly what the analyzer finds (45.6 s)
+ok    each copy button copies the block beside it (4.3 s)
+ok    any edited text shows exactly what the analyzer finds (49.8 s)
+ok    the hero toggle and the setup tabs work by mouse and by keyboard (8.1 s)
+ok    the rule filters agree with the table for every combination (7.9 s)
+ok    the before and after pair is scored live and every finding points at its lines (9.2 s)
+ok    the phone menu opens, closes and works without the script (7.4 s)
+ok    a keyboard reaches every control and leaves the editor again (12.8 s)
+ok    scrolling reveals everything, and reduced motion holds still (9.8 s)
+ok    text contrast is at least 4.5 to 1 (22.0 s)
+
+FAIL  deleting the suppression comment by hand brings the finding back
+  selected line
+    shown    ""
+    expected "allow read: if true;"
+14 of 15 browser checks passed

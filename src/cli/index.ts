@@ -1,16 +1,22 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { auditFirestoreIndexes } from '../analyzers/indexes-analyzer.js';
 import { auditFirestoreProject } from '../analyzers/project-analyzer.js';
 import { auditFirestoreRules } from '../analyzers/rules-analyzer.js';
-import { formatReport } from '../formatters.js';
+import { formatReport, formatSarif } from '../formatters.js';
 import { SERVER_VERSION, startStdioMcpServer } from '../mcp/server.js';
 import { exceedsThreshold } from '../scoring.js';
 import type { AuditReport, ProjectAuditReport, Severity } from '../types.js';
 
 const VALID_SEVERITIES = new Set<Severity>(['critical', 'high', 'medium', 'low', 'info']);
+
+const FORMATTERS: Record<string, (report: AuditReport | ProjectAuditReport) => string> = {
+  text: formatReport,
+  json: (report) => JSON.stringify(report, null, 2),
+  sarif: (report) => formatSarif(report),
+};
 
 export interface CliResult {
   exitCode: number;
@@ -29,17 +35,15 @@ Usage:
   firestore-guard-mcp audit [dir]           Auto-discover and audit a Firebase project
 
 Options:
-  --json                                    Output JSON report
-  --fail-on <critical|high|medium|low|info> Exit with code 1 if findings meet/exceed severity
+  --format <text|json|sarif>                Output format (default: text)
+  --json                                    Same as --format json
+  --fail-on <critical|high|medium|low|info> Exit with code 1 if findings meet/exceed severity,
+                                            or if a file is incomplete and gets no grade
   --rules <file>                            Explicit rules file path (for audit)
   --indexes <file>                          Explicit indexes file path (for audit)
   --mcp                                     Start MCP server on stdio
   -v, --version                             Print version
   -h, --help                                Show this help message`;
-
-function renderOutput(report: AuditReport | ProjectAuditReport, asJson: boolean): string {
-  return asJson ? JSON.stringify(report, null, 2) : formatReport(report);
-}
 
 export async function runCli(argv: string[]): Promise<CliResult> {
   let parsed: ReturnType<typeof parseArgs>;
@@ -48,6 +52,7 @@ export async function runCli(argv: string[]): Promise<CliResult> {
       args: argv,
       allowPositionals: true,
       options: {
+        format: { type: 'string' },
         json: { type: 'boolean', default: false },
         'fail-on': { type: 'string' },
         rules: { type: 'string' },
@@ -93,7 +98,22 @@ export async function runCli(argv: string[]): Promise<CliResult> {
     failOn = failOnRaw as Severity;
   }
 
-  const asJson = Boolean(values.json);
+  const formatRaw = typeof values.format === 'string' ? values.format.toLowerCase() : undefined;
+  if (formatRaw !== undefined && !Object.hasOwn(FORMATTERS, formatRaw)) {
+    return {
+      exitCode: 2,
+      stdout: '',
+      stderr: `Error: Invalid --format value "${formatRaw}". Expected text, json, or sarif.`,
+    };
+  }
+  if (values.json && formatRaw !== undefined && formatRaw !== 'json') {
+    return {
+      exitCode: 2,
+      stdout: '',
+      stderr: `Error: --json conflicts with --format ${formatRaw}. Use only one of them.`,
+    };
+  }
+  const format = FORMATTERS[formatRaw ?? (values.json ? 'json' : 'text')]!;
 
   try {
     let report: AuditReport | ProjectAuditReport;
@@ -132,17 +152,22 @@ export async function runCli(argv: string[]): Promise<CliResult> {
       };
     }
 
-    const stdout = renderOutput(report, asJson);
-    const exitCode = failOn && exceedsThreshold(report.findings, failOn) ? 1 : 0;
-    return { exitCode, stdout, stderr: '' };
+    const stdout = format(report);
+    // A file that could not be read in full has not passed, whatever its findings say.
+    const exitCode = failOn && (report.summary.score === null || exceedsThreshold(report.findings, failOn)) ? 1 : 0;
+    // SARIF has no place that people read for notes, so they go to the CI log.
+    const notes = formatRaw === 'sarif' && 'notes' in report ? [...(report.notes ?? [])] : [];
+    if (formatRaw === 'sarif' && report.summary.score === null) notes.push('Not graded, because a file is incomplete or the wrong file.');
+    return { exitCode, stdout, stderr: notes.map((note) => `Note: ${note}`).join('\n') };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { exitCode: 2, stdout: '', stderr: `Error: ${msg}` };
   }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+// npm links the bin on Linux and macOS, so compare real paths or the CLI would do nothing there.
+const entryPoint = process.argv[1];
+if (entryPoint && existsSync(entryPoint) && realpathSync(entryPoint) === fileURLToPath(import.meta.url)) {
   runCli(process.argv.slice(2)).then(
     (res) => {
       if (res.stdout) process.stdout.write(`${res.stdout}\n`);

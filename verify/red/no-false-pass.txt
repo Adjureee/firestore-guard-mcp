@@ -1,0 +1,36 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/rules-properties.test.ts -t no-false-pass
+# defect: src/analyzers/conditions.ts:509 word: 'constant' becomes 'whenFalse'
+# exit: 1
+# digest: 48dadaa719c16a4a
+FAIL  no-false-pass. a planted defect made the check fail at src/analyzers/conditions.ts:509: word: 'constant' becomes 'whenFalse' (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/rules-properties.test.ts -t no-false-pass
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/rules-properties.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rules-properties.test.ts [ tests/rules-properties.test.ts ]
+TypeError: Cannot read properties of undefined (reading 'map')
+ ❯ waysIn src/analyzers/conditions.ts:519:29
+    517|       const known = node[key];
+    518|       if (known) return known;
+    519|       const parts = node.of.map((child) => waysIn(child, wanted, readi…
+       |                             ^
+    520|       // By De Morgan, a negated `&&` is satisfied like an `||`, and t…
+    521|       const result = (node.kind === 'or') === wanted ? eitherOf(parts)…
+ ❯ analyzeCondition src/analyzers/conditions.ts:503:16
+ ❯ src/analyzers/rules-analyzer.ts:562:34
+ ❯ auditFirestoreRules src/analyzers/rules-analyzer.ts:560:29
+ ❯ tests/rules-properties.test.ts:154:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  10:27:27
+   Duration  1.57s (worker 95%, environment 5%)

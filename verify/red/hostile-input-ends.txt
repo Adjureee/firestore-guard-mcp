@@ -1,0 +1,34 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/rules-bypass.test.ts -t hostile
+# defect: src/analyzers/conditions.ts:278 logic: && becomes ||
+# exit: 1
+# digest: b93270dfa618f7a9
+FAIL  hostile-input-ends. a planted defect made the check fail at src/analyzers/conditions.ts:278: logic: && becomes || (exit 1)
+npm notice run firestore-guard-mcp@1.0.0 npx
+npm notice run ^"vitest^" run tests/rules-bypass.test.ts -t hostile
+
+ RUN  v5.1.2 <project>
+
+ ❯ tests/rules-bypass.test.ts (91 tests | 1 failed | 87 skipped) 689ms
+   ❯ hostile input (4)
+     × finishes and does not score 100 on helpers that double 19 times 26ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rules-bypass.test.ts > hostile input > finishes and does not score 100 on helpers that double 19 times
+AssertionError: expected 100 to be less than 100
+ ❯ tests/rules-bypass.test.ts:374:73
+    372|     'finishes and does not score 100 on %s',
+    373|     (_name, body, helpers) => {
+    374|       expect(auditFirestoreRules(ruleset(body, helpers)).summary.score…
+       |                                                                         ^
+    375|     },
+    376|     20_000,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed | 87 skipped (91)
+   Start at  09:39:03
+   Duration  2.20s (tests 53%, transform 37%, import 9%, worker 2%)

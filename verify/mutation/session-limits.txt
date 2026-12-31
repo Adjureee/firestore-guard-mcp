@@ -1,0 +1,45 @@
+$ npx vitest run tests/mcp-and-cli.test.ts -t MCP
+mutate session-limits
+files src/mcp/server.ts
+planted 20 of 136 possible edits (sampled, seed 1, at most 20).
+killed    14. The check failed on a planted defect.
+survived  6. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     14 of 20 caught of the defects that ran, 70%.
+
+survivors. Each is a defect the check did not notice.
+  src/mcp/server.ts:34  number: 0 becomes 1
+  src/mcp/server.ts:104  condition: !filePath becomes true
+  src/mcp/server.ts:104  condition: !filePath becomes false
+  src/mcp/server.ts:108  word: 'utf8' becomes 'audit_firestore_rules'
+  src/mcp/server.ts:159  word: 'utf8' becomes 'audit_firestore_indexes'
+  src/mcp/server.ts:171  number: 2 becomes 3
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    src/mcp/server.ts:18  boolean: true becomes false. exit 1
+  killed    src/mcp/server.ts:20  boolean: true becomes false. exit 1
+  survived  src/mcp/server.ts:34  number: 0 becomes 1
+  killed    src/mcp/server.ts:37  compare: >= becomes >. exit 1
+  killed    src/mcp/server.ts:65  word: 'text' becomes 'zod'. exit 1
+  survived  src/mcp/server.ts:104  condition: !filePath becomes true
+  survived  src/mcp/server.ts:104  condition: !filePath becomes false
+  survived  src/mcp/server.ts:108  word: 'utf8' becomes 'audit_firestore_rules'
+  killed    src/mcp/server.ts:119  word: 'text' becomes 'utf8'. exit 1
+  killed    src/mcp/server.ts:132  word: 'audit_firestore_indexes' becomes 'audit_firestore_project'. exit 1
+  killed    src/mcp/server.ts:154  condition: content === undefined becomes true. exit 1
+  survived  src/mcp/server.ts:159  word: 'utf8' becomes 'audit_firestore_indexes'
+  survived  src/mcp/server.ts:171  number: 2 becomes 3
+  killed    src/mcp/server.ts:183  word: 'audit_firestore_project' becomes 'zod'. exit 1
+  killed    src/mcp/server.ts:183  word: 'audit_firestore_project' becomes 'audit_firestore_rules'. exit 1
+  killed    src/mcp/server.ts:218  word: 'text' becomes 'zod'. exit 1
+  killed    src/mcp/server.ts:218  word: 'text' becomes 'utf8'. exit 1
+  killed    src/mcp/server.ts:218  word: 'text' becomes 'audit_firestore_indexes'. exit 1
+  killed    src/mcp/server.ts:218  word: 'text' becomes 'harden_firestore_rules'. exit 1
+  killed    src/mcp/server.ts:231  word: 'harden_firestore_rules' becomes 'audit_firestore_project'. exit 1
