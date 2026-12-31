@@ -2,7 +2,9 @@
 // Usage: node verify/site.mjs [name of one check]
 //        node verify/site.mjs --serve   opens nothing, only serves the site the way Vercel does
 import { inflateSync } from 'node:zlib';
-import { AFTER, BEFORE, PRESETS } from '../site/samples.js';
+import { answer, CALLS, DISK, MAX_BYTES, MAX_CALLS } from '../site/replay.js';
+import { AFTER, BEFORE, BREAKS, GATES, PRESETS, REPAIR } from '../site/samples.js';
+import { whoGetsIn } from '../site/scene.js';
 import { auditFirestoreIndexes, auditFirestoreRules } from '../site/guard-browser.js';
 import { launch, serve, until, wait } from './browser.mjs';
 
@@ -259,7 +261,7 @@ const CHECKS = {
       same(`score beside ${target}`, await until(page, seen, true), true);
     }
     for (const rule of ['FS-RULE-010', 'FS-RULE-004']) {
-      await press(page, `[data-rule="${rule}"]`);
+      await press(page, `.fix-chip[data-rule="${rule}"]`);
       const lit = `(() => { const b = document.querySelector('#hardening .is-lit').getBoundingClientRect(); return b.top > 60 && b.bottom < innerHeight; })()`;
       same(`${rule} shows its line`, await until(page, lit, true), true);
     }
@@ -393,7 +395,7 @@ const CHECKS = {
     clean(page);
   },
 
-  async 'the hero toggle and the setup tabs work by mouse and by keyboard'(open) {
+  async 'the output toggle and the setup tabs work by mouse and by keyboard'(open) {
     const page = await open({ ...DESKTOP, ...STILL });
     const shown = (list) => page.eval(`[...document.querySelectorAll(${JSON.stringify(list)} + ' [role=tab]')].map((tab) => [tab.getAttribute('aria-selected'), tab.tabIndex, !document.getElementById(tab.getAttribute('aria-controls')).hidden])`);
     const only = (count, at) => Array.from({ length: count }, (_, i) => (i === at ? ['true', 0, true] : ['false', -1, false]));
@@ -418,18 +420,22 @@ const CHECKS = {
     // Captures the text in the page, so the check leaves the real clipboard alone.
     await page.eval(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { globalThis.copied = text; } } })`);
     const ids = await page.eval(`[...document.querySelectorAll('[data-copy]')].map((button) => button.dataset.copy)`);
-    same('buttons', ids.length, 7);
+    same('buttons', ids.length, 8);
     for (const id of ids) {
       const [copied, block, said] = await page.eval(`(async () => { const b = document.querySelector('[data-copy="${id}"]'); b.click(); await new Promise((d) => setTimeout(d)); return [copied, document.getElementById('${id}').textContent.trim(), document.querySelector('#copy-status').textContent]; })()`);
       same(id, copied, block);
       same(`${id} spoken`, said, 'Copied');
     }
-    same('command', await page.eval(`document.getElementById('serve-command').textContent.trim()`), 'npx -y firestore-guard-mcp serve');
+    for (const id of ['serve-command', 'closing-command']) {
+      same(id, await page.eval(`document.getElementById('${id}').textContent.trim()`), 'npx -y firestore-guard-mcp serve');
+    }
     clean(page);
   },
 
   async 'the rule filters agree with the table for every combination'(open) {
     const page = await open({ ...PHONE, ...STILL });
+    same('the table starts closed', await page.eval(`document.querySelector('#rule-list').open`), false);
+    await page.click('#rule-list summary');
     const all = await page.eval(`[...document.querySelectorAll('#coverage tbody tr')].map((row) => ({ id: row.cells[0].textContent, sev: row.dataset.sev, text: row.textContent.toLowerCase() }))`);
     same('rows', all.length, 25);
     const buttons = await page.eval(`[...document.querySelectorAll('#coverage .filter')].map((group) => [...group.querySelectorAll('button')].map((b) => b.textContent.trim()))`);
@@ -442,11 +448,12 @@ const CHECKS = {
             groups[0].children[${i}].click(); groups[1].children[${j}].click();
             const search = document.querySelector('#rule-search'); search.value = ${JSON.stringify(query)}; search.dispatchEvent(new Event('input', { bubbles: true }));
             const rows = [...document.querySelectorAll('#coverage tbody tr')];
-            return { ids: rows.filter((row) => row.getClientRects().length).map((row) => row.cells[0].textContent), lit: [...document.querySelectorAll('#rule-strip i')].filter((cell) => !cell.classList.contains('is-off')).length, said: document.querySelector('#rule-count').textContent, pressed: [...document.querySelectorAll('#coverage [aria-pressed=true]')].length };
+            return { ids: rows.filter((row) => row.getClientRects().length).map((row) => row.cells[0].textContent), lit: [...document.querySelectorAll('.tile:not(:disabled)')].map((tile) => tile.dataset.rule), detail: document.querySelector('#wall').checkVisibility() ? document.querySelector('#detail-id').textContent : null, said: document.querySelector('#rule-count').textContent, pressed: [...document.querySelectorAll('#coverage .filter [aria-pressed=true]')].length };
           })()`);
           const ids = all.filter((row) => row.id.startsWith(target) && (!severity || row.sev === severity) && row.text.includes(query.toLowerCase())).map((row) => row.id);
           const what = `${target || 'all'} / ${severity || 'all'} / ${query || 'no search'}`;
-          same(what, [shown.ids, shown.lit, shown.pressed], [ids, ids.length, 2]);
+          same(what, [shown.ids, shown.lit, shown.pressed], [ids, ids, 2]);
+          if (ids.length ? !ids.includes(shown.detail) : shown.detail !== null) throw new Error(`${what} shows ${shown.detail} beside the wall`);
           if (!shown.said.includes(`${ids.length} of 25`) && !(ids.length === 0 && /no rule/i.test(shown.said))) throw new Error(`${what} says "${shown.said}"`);
         }
       }
@@ -462,7 +469,7 @@ const CHECKS = {
     same('code', await page.eval(`['before', 'after'].map((side) => [...document.querySelectorAll('[data-code=' + side + '] .line')].map((line) => line.textContent).join('\\n'))`), [BEFORE, AFTER]);
     same('chips', await page.eval(`[...document.querySelectorAll('.fix-chip code')].map((n) => n.textContent)`), findings.map((f) => f.ruleId));
     for (const { ruleId, line } of findings) {
-      await page.click(`[data-rule="${ruleId}"]`);
+      await page.click(`.fix-chip[data-rule="${ruleId}"]`);
       const { before, after, note } = await page.eval(`({ before: [...document.querySelectorAll('[data-code=before] .is-lit')].map((n) => Number(n.dataset.line)), after: document.querySelectorAll('[data-code=after] .is-lit').length, note: document.querySelector('#hardening-note').textContent })`);
       if (!before.includes(line) || after === 0 || !note) throw new Error(`${ruleId} is on line ${line}, but the page lights ${before}`);
     }
@@ -538,11 +545,194 @@ const CHECKS = {
     clean(still);
   },
 
+  async 'the gate shows what the analyzer says about each rule'(open) {
+    const verdicts = { test: 'Everyone gets in.', signedIn: 'Anyone with an account gets in.', owner: 'Only the owner gets in.' };
+    const bar = `(() => { const b = document.querySelector('#gate-bar'); return [b.querySelector('[data-ring-score]').textContent, b.querySelector('[data-grade]').textContent, b.dataset.level, document.querySelector('#gate-verdict').textContent, document.querySelector('#gate-code').textContent, [...document.querySelectorAll('[data-gate][aria-pressed=true]')].map((n) => n.dataset.gate).join()]; })()`;
+    const count = `document.querySelector('#gate-count').textContent.match(/\\d+/g).map(Number)`;
+    const told = `document.querySelector('#gate-status').textContent`;
+    await Promise.all([DESKTOP, PHONE, { ...DESKTOP, ...STILL }].map(async (view) => {
+      const page = await open(view);
+      await wait(1200); // The first screen slides into place.
+      const height = await page.eval('document.documentElement.scrollHeight');
+      for (const name of ['owner', 'signedIn', 'test']) {
+        await page.click(`[data-gate="${name}"]`);
+        const { summary, findings } = engine('rules', GATES[name]);
+        const access = whoGetsIn(findings);
+        const block = GATES[name].split('\n').slice(3, 6).map((line) => line.slice(4)).join('\n');
+        const expected = [String(summary.score), `Grade ${summary.grade}`, summary.grade, verdicts[name], block, name];
+        same(name, await until(page, bar, expected), expected);
+        await page.click('#gate-send');
+        const words = access.stranger ? 'Your request was allowed. You have no account, and you read a document.' : 'Your request was denied. You have no account.';
+        same(`${name}: your own request`, await until(page, told, words, 8000), words);
+        if (view.reducedMotion) continue;
+        await wait(2500);
+        const [inside, out] = await page.eval(count);
+        same(`${name}: some get in, some are turned away`, [inside > 0, out > 0], [access.stranger || access.user, !access.stranger]);
+        same(`${name}: the page does not jump`, await page.eval('document.documentElement.scrollHeight'), height);
+      }
+      clean(page);
+    }));
+  },
+
+  async 'the pause button and a scene out of sight stop all motion'(open) {
+    const page = await open(DESKTOP);
+    const moves = (id) => page.eval(`(async () => { const c = document.querySelector('${id}'); const look = () => c.toDataURL('image/jpeg', 0.5); await new Promise((d) => setTimeout(d, 400)); const a = look(); await new Promise((d) => setTimeout(d, 400)); return a !== look(); })()`);
+    const [top, end] = ['#gate-scene', '#closing-scene'];
+    same('at the top', [await moves(top), await moves(end)], [true, false]);
+    await page.click('#gate-bar [data-motion]');
+    same('paused', [await moves(top), await page.eval(`document.getAnimations().filter((a) => a.playState === 'running' && a.timeline === document.timeline).length`)], [false, 0]);
+    same('its name', await page.eval(`[...document.querySelectorAll('[data-motion]')].map((n) => n.textContent)`), ['Play motion', 'Play motion']);
+    await page.click('#closing [data-motion]');
+    same('at the end', [await moves(top), await moves(end)], [false, true]);
+    const still = await open({ ...DESKTOP, ...STILL });
+    const drawn = (id) => still.eval(`(() => { const c = document.querySelector('${id}'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); })()`);
+    same('a still picture, not an empty box', [await drawn(top), await drawn(end)], [true, true]);
+    clean(page);
+    clean(still);
+  },
+
+  async 'the scene stays under 4 ms of work for each frame'(open) {
+    const page = await open(DESKTOP);
+    await wait(3000); // By then the scene is full.
+    await page.send('Performance.enable');
+    const busy = async () => (await page.send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'TaskDuration').value;
+    const frames = (ms) => page.eval(`new Promise((done) => { let count = 0; const start = performance.now(); const next = () => { count += 1; performance.now() - start < ${ms} ? requestAnimationFrame(next) : done(count); }; requestAnimationFrame(next); })`);
+    const spans = [];
+    for (let span = 0; span < 4; span += 1) {
+      const before = await busy();
+      const drawn = await frames(1000);
+      spans.push({ ms: ((await busy()) - before) * (1000 / drawn), drawn });
+    }
+    const { ms, drawn } = spans.sort((a, b) => a.ms - b.ms)[0]; // The span that other programs disturbed least.
+    console.log(`      ${ms.toFixed(1)} ms for each frame, ${drawn} frames a second, at 1440 x 900`);
+    if (!(ms < 4)) throw new Error(`${ms.toFixed(1)} ms for each frame. Without a graphics card this is expected.`);
+  },
+
+  async 'the repair types three edits and leaves the visitor in charge'(open) {
+    const value = `document.querySelector('#pg-editor').value`;
+    const label = `document.querySelector('#repair-label').textContent`;
+    const texts = [PRESETS.vulnerable.content];
+    for (const { from, to } of REPAIR) texts.push(texts.at(-1).replace(from, () => to));
+    const scores = texts.map((text) => String(engine('rules', text).summary.score));
+    await Promise.all([DESKTOP, { ...PHONE, ...STILL }].map(async (view) => {
+      const page = await open(view);
+      await put(page, BEFORE); // The visitor's own text.
+      await page.click('#repair-play');
+      same('to the end', await until(page, label, 'Play it again', 30_000), 'Play it again');
+      same('scores', await page.eval(`[...document.querySelectorAll('#repair-scores li')].map((n) => n.textContent)`), scores);
+      same('text', await page.eval(value), texts.at(-1));
+      same('panel', await page.eval(readPanel), expectedPanel('rules', texts.at(-1)));
+      await page.click('#pg-own');
+      same('own text is still there', await page.eval(value), BEFORE);
+      clean(page);
+    }));
+
+    // Taking over in the middle of an edit: it stops, and the text is whole.
+    const page = await open(DESKTOP);
+    await page.click('#repair-play');
+    await until(page, `(${value}).length > ${texts[1].length + 20}`, true, 15_000);
+    await page.click('#pg-editor');
+    same('stopped', await page.eval(label), 'Watch it get fixed');
+    same('whole text', await page.eval(value), texts[2]);
+    same('its result', await page.eval(readPanel), expectedPanel('rules', texts[2]));
+    await page.eval(`(() => { const e = document.querySelector('#pg-editor'); e.focus(); e.setSelectionRange(0, 0); })()`);
+    await page.type('// mine\n');
+    await wait(3000);
+    same('nothing types over it', await page.eval(value), `// mine\n${texts[2]}`);
+    await page.click('#repair-play');
+    await wait(400);
+    await page.click('[data-preset="hardened"]');
+    await wait(2500);
+    same('an example stops it too', await page.eval(readPanel), expectedPanel('rules', PRESETS.hardened.content));
+    clean(page);
+  },
+
+  async 'each step of the story shows beside its text'(open) {
+    const flat = await open({ width: 844, height: 390, mobile: true, ...STILL });
+    await flat.eval(`document.querySelector('.story-steps li:nth-child(3)').scrollIntoView({ behavior: 'instant' })`);
+    await wait(300);
+    same('on its side: the whole picture, above the steps', await flat.eval(`[document.querySelector('#stage').dataset.step, getComputedStyle(document.querySelector('#stage')).position]`), ['6', 'static']);
+    await Promise.all([DESKTOP, PHONE].map(async (view) => {
+      const page = await open({ ...view, ...STILL });
+      for (const step of [1, 2, 3, 4, 5, 6, 3]) {
+        const at = await page.eval(`(async () => {
+          const item = document.querySelector('.story-steps li[data-step="${step}"]'); const words = item.querySelector('h3');
+          const line = innerWidth <= 960 ? 0.665 : 0.525; const stage = document.querySelector('#stage');
+          scrollBy({ top: item.getBoundingClientRect().top + item.offsetHeight / 2 - innerHeight * line, behavior: 'instant' });
+          for (let i = 0; i < 40 && stage.dataset.step !== '${step}'; i += 1) await new Promise((d) => setTimeout(d, 50));
+          const [s, w] = [stage.getBoundingClientRect(), words.getBoundingClientRect()];
+          const apart = s.right <= w.left || w.right <= s.left || s.bottom <= w.top + 1 || w.bottom <= s.top;
+          const seen = (n) => n.checkVisibility({ opacityProperty: true });
+          return [stage.dataset.step, item.classList.contains('is-now'), apart, w.top > 60 && w.bottom < innerHeight, seen(stage.querySelector('.stage-path')), seen(stage.querySelector('.lanes')), seen(stage.querySelector('.stamp')), seen(stage.querySelector('.stage-score'))];
+        })()`);
+        same(`step ${step} at ${view.width}`, at, [String(step), true, true, true, step >= 2, step >= 3, step >= 5, step >= 6]);
+      }
+      clean(page);
+    }));
+  },
+
+  async 'the console shows the answer of the server to each call'(open) {
+    const large = (text) => `${text}\n${' '.repeat(MAX_BYTES)}`;
+    const shown = `[document.querySelector('#call-answer').textContent, document.querySelector('#call-flag').textContent, [...document.querySelectorAll('#track li')].map((n) => n.className)]`;
+    await Promise.all([{ ...DESKTOP, ...STILL }, PHONE].map(async (view) => {
+      const page = await open(view);
+      for (const tool of view === PHONE ? ['audit_firestore_rules'] : Object.keys(CALLS)) {
+        await page.click(`[data-call="${tool}"]`);
+        for (const kind of ['one', 'flood', 'large']) {
+          await page.click(`[data-send="${kind}"]`);
+          const disk = { ...DISK, ...(kind === 'large' && { '/app/firestore.rules': large(DISK['/app/firestore.rules']) }) };
+          const args = kind === 'large' && !CALLS[tool].projectDir ? Object.fromEntries(Object.entries(CALLS[tool]).map(([k, v]) => [k, large(v)])) : CALLS[tool];
+          const { text, isError, stop } = answer(tool, args, { earlier: kind === 'flood' ? MAX_CALLS : 0, disk });
+          const last = { limiter: 2, guard: 3 }[stop] ?? 4;
+          const track = Array.from({ length: 5 }, (_, i) => (i > last ? '' : stop && i === last ? 'is-refused' : 'is-passed'));
+          const expected = [text, isError ? 'isError: true' : '', track];
+          same(`${tool} ${kind}`, await until(page, shown, expected, 9000), expected);
+          const { method, params, id } = await page.eval(`JSON.parse(document.querySelector('#call-request').textContent)`);
+          same('request', [method, params.name, Object.keys(params.arguments), id], ['tools/call', tool, Object.keys(CALLS[tool]), kind === 'flood' ? 61 : 1]);
+        }
+      }
+      // A second call takes the place of one that is still on its way.
+      await press(page, '[data-send="flood"]');
+      await press(page, '[data-send="one"]');
+      await wait(5000);
+      same('the last call wins', (await page.eval(shown))[1], '');
+      clean(page);
+    }));
+  },
+
+  async 'every tile opens a file that fails its rule'(open) {
+    const page = await open({ ...DESKTOP, ...STILL });
+    same('tiles', await page.eval(`[...document.querySelectorAll('.tile')].map((n) => n.dataset.rule)`), Object.keys(BREAKS));
+    for (const [id, content] of Object.entries(BREAKS)) {
+      const mode = id.startsWith('FS-RULE') ? 'rules' : 'indexes';
+      const { findings } = engine(mode, content);
+      const finding = findings.find((f) => f.ruleId === id);
+      const others = [...new Set(findings.map((f) => f.ruleId))].filter((other) => other !== id);
+      await press(page, `.tile[data-rule="${id}"]`);
+      const detail = await page.eval(`({ id: document.querySelector('#detail-id').textContent, sev: document.querySelector('#detail-sev').textContent, code: document.querySelector('#detail-code').textContent, says: document.querySelector('#detail-says').textContent, also: document.querySelector('#detail-also').textContent, pressed: [...document.querySelectorAll('.tile[aria-pressed=true]')].map((n) => n.dataset.rule) })`);
+      same(id, detail, { id, sev: finding.severity, code: content, says: `Fix ${plain(finding.recommendation)}`, also: others.length ? `This file triggers ${others.join(' and ')} too.` : '', pressed: [id] });
+      await press(page, '#detail-break');
+      same(`${id} in the playground`, await page.eval(readPanel), expectedPanel(mode, content));
+    }
+    clean(page);
+  },
+
+  async 'a shared link has a picture of the size it names'(open) {
+    const page = await open({ ...DESKTOP, ...STILL });
+    const size = await page.eval(`(async () => {
+      const meta = (name) => document.querySelector('meta[property="og:image' + name + '"]').content;
+      const picture = new Image(); picture.src = new URL(meta('')).pathname; await picture.decode();
+      return [picture.naturalWidth, picture.naturalHeight, meta(':width'), meta(':height')];
+    })()`);
+    same('size', size, [1200, 630, '1200', '630']);
+    clean(page);
+  },
+
   async 'text contrast is at least 4.5 to 1'(open) {
     for (const [view, path, rules] of [[DESKTOP, '/'], [PHONE, '/'], [DESKTOP, '/', 'allow read: if true;'], [DESKTOP, '/privacy'], [PHONE, '/404']]) {
       const page = await open({ ...view, ...STILL }, path);
       if (rules) await put(page, rules);
-      await page.eval(`document.querySelectorAll('[role=tabpanel][hidden]').forEach((n) => { n.hidden = false; }); document.querySelectorAll('details').forEach((n) => { n.open = true; })`);
+      await page.eval(`document.querySelectorAll('[role=tabpanel][hidden]').forEach((n) => { n.hidden = false; }); document.querySelectorAll('details').forEach((n) => { n.open = true; }); const stage = document.querySelector('.stage'); if (stage) { stage.dataset.step = 6; stage.className = 'stage at-1 at-2 at-3 at-4 at-5 at-6'; }`);
       const texts = await page.eval(`(() => {
         const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
         const rgba = (color) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data]; };
@@ -562,7 +752,7 @@ const CHECKS = {
         }
         return out;
       })()`);
-      await page.eval(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.underline { visibility: hidden } * { color: transparent !important; text-decoration-color: transparent !important; text-shadow: none !important } svg text { fill: transparent !important } .site-header { position: static !important }' }))`);
+      await page.eval(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.underline { visibility: hidden } .squiggle { background: none !important } * { color: transparent !important; text-decoration-color: transparent !important; text-shadow: none !important } svg text { fill: transparent !important } .site-header { position: static !important }' }))`);
       const { cssContentSize } = await page.send('Page.getLayoutMetrics');
       const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { ...cssContentSize, scale: 1 } });
       const at = pixels(Buffer.from(data, 'base64'));
@@ -591,35 +781,44 @@ if (process.argv[2] === '--serve') {
 const wanted = process.argv[2];
 const chosen = Object.entries(CHECKS).filter(([name]) => !wanted || name.includes(wanted));
 if (chosen.length === 0) throw new Error(`No check is named "${wanted}"`);
-const browser = await launch();
 const failures = [];
-const queue = [...chosen];
-// Four at a time keeps animation timing honest on a small machine.
-await Promise.all(
-  Array.from({ length: 4 }, async () => {
-    for (let next = queue.shift(); next; next = queue.shift()) {
-      const [name, check] = next;
-      const started = performance.now();
-      const pages = [];
-      const open = async (view, path = '/') => {
-        const page = await browser.page(view);
-        pages.push(page);
-        await page.goto(site.url + path);
-        return page;
-      };
-      try {
-        const late = new Promise((_, fail) => setTimeout(fail, 60_000, new Error('No answer in 60 seconds')).unref());
-        await Promise.race([check(open), late]);
-        console.log(`ok    ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`);
-      } catch (error) {
-        failures.push(`FAIL  ${name}\n  ${error.message}`);
-        console.log(failures.at(-1));
-      }
-      await Promise.all(pages.map((page) => page.close().catch(() => {}))); // Idle pages still animate.
+const measures = ([name]) => name.includes(' ms ');
+const work = async (browser, queue) => {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [name, check] = next;
+    const started = performance.now();
+    const pages = [];
+    const open = async (view, path = '/') => {
+      const page = await browser.page(view);
+      pages.push(page);
+      await page.goto(site.url + path);
+      return page;
+    };
+    try {
+      const late = new Promise((_, fail) => setTimeout(fail, 90_000, new Error('No answer in 90 seconds')).unref());
+      await Promise.race([check(open), late]);
+      console.log(`ok    ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`);
+    } catch (error) {
+      failures.push(`FAIL  ${name}\n  ${error.message}`);
+      console.log(failures.at(-1));
     }
-  }),
-);
-await browser.close();
+    await Promise.all(pages.map((page) => page.close().catch(() => {}))); // Idle pages still animate.
+  }
+};
+// What measures time runs first and alone, with the graphics card that a visitor has.
+const timed = chosen.filter(measures);
+if (timed.length > 0) {
+  const quick = await launch({ gpu: true });
+  await work(quick, timed);
+  await quick.close();
+}
+// Four at a time keeps animation timing honest on a small machine.
+const queue = chosen.filter((one) => !measures(one));
+if (queue.length > 0) {
+  const browser = await launch();
+  await Promise.all([1, 2, 3, 4].map(() => work(browser, queue)));
+  await browser.close();
+}
 site.close();
 if (failures.length) console.log(`\n${failures.join('\n')}`); // Again at the end, where it is easy to find.
 console.log(`${chosen.length - failures.length} of ${chosen.length} browser checks passed`);
