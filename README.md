@@ -240,7 +240,7 @@ Above a `match` line, the comment covers the `allow` statements directly inside 
 
 #### What it does not check
 
-A score of 100 means no known pattern matched, not that the rules are safe. For example, writes that need no sign-in but have some other condition are not reported as public access. Test your rules in the Firebase Emulator too.
+A score of 100 means no known pattern matched, not that the rules are safe. Two cases it does not report yet: a write that needs no sign-in but has some other condition, and an `update` that checks the owner only in `request.resource.data`, which the caller controls. Test your rules in the Firebase Emulator too.
 
 ### Firestore Indexes (`firestore.indexes.json`)
 
