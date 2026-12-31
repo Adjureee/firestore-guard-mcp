@@ -106,3 +106,5 @@ ts	id	event	commit	hash	note	result
 2026-12-31T07:22:02Z	gate-follows-findings	run	9bd4e31	e4b74e37d1e82d63	exit 0, 22.7 s	holds
 2026-12-31T07:22:25Z	gate-follows-findings	sync	9bd4e31	e4b74e37d1e82d63	wrote and read the diff of site/scene.js: a request is answered when the scene stops, the first look is five seconds in, read documents are stamped from a picture	holds
 2026-12-31T07:22:26Z	playground-equals-analyzer	sync	9bd4e31	f75b6274a446139c	wrote and read the diff of site/app.js: Stop and Pause leave the result of the text in the editor. 31 of 31 browser checks pass; each new check failed on a planted mistake or on the defect it was written for	holds
+2026-12-31T15:43:06Z	playground-equals-analyzer	run	b58d550	f75b6274a446139c	exit 1, 190.7 s	broken
+2026-12-31T15:48:21Z	playground-equals-analyzer	run	b58d550	f75b6274a446139c	exit 0, 184.3 s	holds
