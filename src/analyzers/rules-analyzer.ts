@@ -1,5 +1,17 @@
 import { sortFindings, summarizeFindings } from '../scoring.js';
 import type { AuditFinding, AuditReport } from '../types.js';
+import {
+  analyzeCondition,
+  Check,
+  DEFAULT_BUDGET_CHARS,
+  expandCondition,
+  isOwnerField,
+  parseFunctionBody,
+  skipString,
+  type AnalysisBudget,
+  type FunctionScope,
+  type WaysIn,
+} from './conditions.js';
 
 interface ParsedAllow {
   operations: string[];
@@ -14,19 +26,18 @@ interface ParsedMatch {
   fullPath: string;
   line: number;
   allows: ParsedAllow[];
-}
-
-interface ParsedFunction {
-  name: string;
-  body: string;
-  line: number;
+  scope: FunctionScope;
 }
 
 interface ParsedRules {
   rulesVersion: string | null;
+  rulesVersionLine: number;
   hasFirestoreService: boolean;
   matches: ParsedMatch[];
-  functions: Map<string, ParsedFunction>;
+  /** Lines of `allow`, `match`, `function` and `service` statements that could not be parsed. */
+  unreadLines: number[];
+  /** Line of a statement -> rule IDs that the comment on the line above it turns off. */
+  suppressions: Map<number, Set<string>>;
 }
 
 const SENSITIVE_COLLECTIONS = new Set([
@@ -51,6 +62,29 @@ const SENSITIVE_COLLECTIONS = new Set([
   'members',
 ]);
 
+/** Collections whose documents usually belong to the user who creates them. */
+const USER_OWNED_COLLECTIONS = new Set([
+  'users',
+  'user',
+  'profiles',
+  'accounts',
+  'orders',
+  'payments',
+  'invoices',
+  'messages',
+  'chats',
+  'posts',
+  'comments',
+  'reviews',
+  'notes',
+  'todos',
+  'carts',
+  'likes',
+  'bookmarks',
+  'favorites',
+  'uploads',
+]);
+
 const SENSITIVE_FIELDS = [
   'role',
   'roles',
@@ -63,7 +97,11 @@ const SENSITIVE_FIELDS = [
   'subscription',
 ];
 
-function stripCommentsPreserveLines(source: string): string {
+const SUPPRESSION =
+  /^\/\/\s*firestore-guard-disable-next-line\s+(FS-RULE-\d{3}(?:\s*,\s*FS-RULE-\d{3})*)(?=\s|$)/;
+
+/** Blanks out comments, keeping every offset, and reports the line comments it removed. */
+function stripComments(source: string, onLineComment: (offset: number, text: string) => void): string {
   let out = '';
   let i = 0;
   let inSingle = false;
@@ -112,10 +150,12 @@ function stripCommentsPreserveLines(source: string): string {
     }
 
     if (ch === '/' && next === '/') {
+      const start = i;
       while (i < source.length && source[i] !== '\n') {
         out += ' ';
         i += 1;
       }
+      onLineComment(start, source.slice(start, i));
       continue;
     }
 
@@ -141,49 +181,47 @@ function stripCommentsPreserveLines(source: string): string {
   return out;
 }
 
-function offsetToLine(source: string, offset: number): number {
-  let line = 1;
-  for (let i = 0; i < offset && i < source.length; i += 1) {
-    if (source[i] === '\n') line += 1;
-  }
-  return line;
+/** Returns a lookup from an offset in the source to its 1-based line. */
+function createLineLookup(source: string): (offset: number) => number {
+  const lineStarts = [0];
+  for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) lineStarts.push(i + 1);
+
+  return (offset) => {
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (lineStarts[middle]! <= offset) low = middle;
+      else high = middle - 1;
+    }
+    return low + 1;
+  };
 }
 
-function findMatchingBrace(source: string, openIndex: number): number {
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-
-  for (let i = openIndex; i < source.length; i += 1) {
-    const ch = source[i]!;
-    if (inSingle) {
-      if (ch === '\\') {
-        i += 1;
-      } else if (ch === "'") {
-        inSingle = false;
-      }
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '\\') {
-        i += 1;
-      } else if (ch === '"') {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (ch === "'") {
-      inSingle = true;
-    } else if (ch === '"') {
-      inDouble = true;
+/** For each `{` outside a string, the offset of the `}` that closes it. */
+function matchBraces(source: string): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"') {
+      i = skipString(source, i) - 1;
     } else if (ch === '{') {
-      depth += 1;
-    } else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return i;
+      open.push(i);
+    } else if (ch === '}' && open.length > 0) {
+      pairs.set(open.pop()!, i);
     }
   }
-  return -1;
+  return pairs;
+}
+
+/** Offset of the `;` that ends a statement. A `;` inside a string does not count. */
+function findStatementEnd(source: string, from: number, end: number): number {
+  for (let i = from; i < end; i += 1) {
+    if (source[i] === "'" || source[i] === '"') i = skipString(source, i) - 1;
+    else if (source[i] === ';') return i;
+  }
+  return end;
 }
 
 function joinMatchPath(parent: string, child: string): string {
@@ -192,178 +230,124 @@ function joinMatchPath(parent: string, child: string): string {
   return `${normParent}${normChild}`;
 }
 
-function parseBlock(
-  cleanSource: string,
-  start: number,
-  end: number,
-  parentPath: string,
-  matches: ParsedMatch[],
-  functions: Map<string, ParsedFunction>,
-  currentAllows?: ParsedAllow[],
-): void {
-  let i = start;
-  while (i < end) {
-    while (i < end && /\s/.test(cleanSource[i]!)) i += 1;
-    if (i >= end) break;
-
-    const slice = cleanSource.slice(i, end);
-
-    const fnMatch = /^function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s*\{/.exec(slice);
-    if (fnMatch) {
-      const openBrace = i + fnMatch[0].length - 1;
-      const closeBrace = findMatchingBrace(cleanSource, openBrace);
-      if (closeBrace === -1 || closeBrace > end) break;
-      const name = fnMatch[1]!;
-      const body = cleanSource.slice(openBrace + 1, closeBrace).trim();
-      functions.set(name, {
-        name,
-        body,
-        line: offsetToLine(cleanSource, i),
-      });
-      i = closeBrace + 1;
-      continue;
-    }
-
-    const serviceMatch = /^service\s+([A-Za-z0-9_.]+)\s*\{/.exec(slice);
-    if (serviceMatch) {
-      const openBrace = i + serviceMatch[0].length - 1;
-      const closeBrace = findMatchingBrace(cleanSource, openBrace);
-      if (closeBrace === -1 || closeBrace > end) break;
-      parseBlock(cleanSource, openBrace + 1, closeBrace, parentPath, matches, functions);
-      i = closeBrace + 1;
-      continue;
-    }
-
-    const matchHeader = /^match\s+((?:\/?(?:[^/\s{}]+|\{[^}]+\}))+)\s*\{/.exec(slice);
-    if (matchHeader) {
-      const openBrace = i + matchHeader[0].length - 1;
-      const closeBrace = findMatchingBrace(cleanSource, openBrace);
-      if (closeBrace === -1 || closeBrace > end) break;
-      const rawPath = matchHeader[1]!.trim();
-      const fullPath = parentPath ? joinMatchPath(parentPath, rawPath) : rawPath;
-      const allows: ParsedAllow[] = [];
-      matches.push({
-        rawPath,
-        fullPath,
-        line: offsetToLine(cleanSource, i),
-        allows,
-      });
-      parseBlock(cleanSource, openBrace + 1, closeBrace, fullPath, matches, functions, allows);
-      i = closeBrace + 1;
-      continue;
-    }
-
-    const allowMatch = /^allow\s+([A-Za-z,\s]+?)(?::\s*if\s+([^;]+)|)\s*;/.exec(slice);
-    if (allowMatch && currentAllows) {
-      const ops = allowMatch[1]!
-        .split(',')
-        .map((op) => op.trim())
-        .filter(Boolean);
-      const hasIf = allowMatch[2] !== undefined;
-      const condition = hasIf ? allowMatch[2]!.trim() : 'true';
-      const snippet = allowMatch[0].replace(/\s+/g, ' ').trim();
-      currentAllows.push({
-        operations: ops,
-        condition,
-        hasIf,
-        line: offsetToLine(cleanSource, i),
-        snippet,
-      });
-      i += allowMatch[0].length;
-      continue;
-    }
-
-    // Advance past unknown statement or character
-    const nextSemi = cleanSource.indexOf(';', i);
-    const nextBrace = cleanSource.indexOf('{', i);
-    if (nextSemi !== -1 && nextSemi < end && (nextBrace === -1 || nextSemi < nextBrace)) {
-      i = nextSemi + 1;
-    } else if (nextBrace !== -1 && nextBrace < end) {
-      const close = findMatchingBrace(cleanSource, nextBrace);
-      i = close !== -1 && close < end ? close + 1 : end;
-    } else {
-      break;
-    }
-  }
-}
-
 function parseFirestoreRules(source: string): ParsedRules {
-  const clean = stripCommentsPreserveLines(source);
-  const versionMatch = /rules_version\s*=\s*['"]([0-9]+)['"]\s*;/.exec(clean);
-  const hasFirestoreService = /service\s+cloud\.firestore\s*\{/.test(clean);
+  const lineAt = createLineLookup(source);
+  const suppressions = new Map<number, Set<string>>();
+  const clean = stripComments(source, (offset, text) => {
+    const directive = SUPPRESSION.exec(text);
+    if (directive) suppressions.set(lineAt(offset) + 1, new Set(directive[1]!.split(/\s*,\s*/)));
+  });
+  const braces = matchBraces(clean);
   const matches: ParsedMatch[] = [];
-  const functions = new Map<string, ParsedFunction>();
+  const unreadLines: number[] = [];
 
-  parseBlock(clean, 0, clean.length, '', matches, functions);
+  const parseBlock = (
+    start: number,
+    end: number,
+    parentPath: string,
+    scope: FunctionScope,
+    currentAllows?: ParsedAllow[],
+  ): void => {
+    let i = start;
+    while (i < end) {
+      while (i < end && /\s/.test(clean[i]!)) i += 1;
+      if (i >= end) break;
 
-  return {
-    rulesVersion: versionMatch ? versionMatch[1]! : null,
-    hasFirestoreService,
-    matches,
-    functions,
-  };
-}
+      const slice = clean.slice(i, end);
 
-function expandCondition(
-  expr: string,
-  functions: Map<string, ParsedFunction>,
-  depth = 0,
-): string {
-  if (depth >= 4 || functions.size === 0) return expr;
+      const fnMatch = /^function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*\{/.exec(slice);
+      if (fnMatch) {
+        const openBrace = i + fnMatch[0].length - 1;
+        const closeBrace = braces.get(openBrace);
+        if (closeBrace === undefined || closeBrace > end) {
+          unreadLines.push(lineAt(i));
+          break;
+        }
+        scope.functions.set(fnMatch[1]!, {
+          params: fnMatch[2]!
+            .split(',')
+            .map((param) => param.trim())
+            .filter(Boolean),
+          ...parseFunctionBody(clean.slice(openBrace + 1, closeBrace).trim()),
+          scope,
+        });
+        i = closeBrace + 1;
+        continue;
+      }
 
-  let expanded = expr;
-  for (const [name, fn] of functions.entries()) {
-    const callRegex = new RegExp(`\\b${name}\\s*\\([^)]*\\)`, 'g');
-    if (callRegex.test(expanded)) {
-      const returnMatch = /\breturn\s+([\s\S]+?);/.exec(fn.body);
-      const replacement = returnMatch ? `(${returnMatch[1]!.trim()})` : `(${fn.body})`;
-      expanded = expanded.replace(callRegex, replacement);
-    }
-  }
+      const serviceMatch = /^service\s+([A-Za-z0-9_.]+)\s*\{/.exec(slice);
+      if (serviceMatch) {
+        const openBrace = i + serviceMatch[0].length - 1;
+        const closeBrace = braces.get(openBrace);
+        if (closeBrace === undefined || closeBrace > end) {
+          unreadLines.push(lineAt(i));
+          break;
+        }
+        parseBlock(openBrace + 1, closeBrace, parentPath, { functions: new Map(), parent: scope });
+        i = closeBrace + 1;
+        continue;
+      }
 
-  if (expanded === expr) return expanded;
-  return expandCondition(expanded, functions, depth + 1);
-}
+      const matchHeader = /^match\s+((?:[^\s{}]|\{[^\s{}]+\})+)(?<!\/)\s*\{/.exec(slice);
+      if (matchHeader) {
+        const openBrace = i + matchHeader[0].length - 1;
+        const closeBrace = braces.get(openBrace);
+        if (closeBrace === undefined || closeBrace > end) {
+          unreadLines.push(lineAt(i));
+          break;
+        }
+        const rawPath = matchHeader[1]!.trim();
+        const fullPath = parentPath ? joinMatchPath(parentPath, rawPath) : rawPath;
+        const allows: ParsedAllow[] = [];
+        const innerScope: FunctionScope = { functions: new Map(), parent: scope };
+        matches.push({ rawPath, fullPath, line: lineAt(i), allows, scope: innerScope });
+        parseBlock(openBrace + 1, closeBrace, fullPath, innerScope, allows);
+        i = closeBrace + 1;
+        continue;
+      }
 
-function stripOuterParens(expr: string): string {
-  let s = expr.trim();
-  while (s.startsWith('(') && s.endsWith(')')) {
-    let depth = 0;
-    let wrapsWhole = true;
-    for (let i = 0; i < s.length - 1; i += 1) {
-      if (s[i] === '(') depth += 1;
-      else if (s[i] === ')') depth -= 1;
-      if (depth === 0) {
-        wrapsWhole = false;
-        break;
+      const allowMatch = /^allow\s+([A-Za-z]+(?:\s*,\s*[A-Za-z]+)*)\s*(?:(:)\s*if\b|(?=;))/.exec(slice);
+      if (allowMatch && currentAllows) {
+        const hasIf = allowMatch[2] !== undefined;
+        const conditionStart = i + allowMatch[0].length;
+        const statementEnd = findStatementEnd(clean, conditionStart, end);
+        currentAllows.push({
+          operations: allowMatch[1]!.split(',').map((op) => op.trim()),
+          condition: hasIf ? clean.slice(conditionStart, statementEnd).trim() : 'true',
+          hasIf,
+          line: lineAt(i),
+          snippet: clean
+            .slice(i, statementEnd + 1)
+            .replace(/\s+/g, ' ')
+            .trim(),
+        });
+        i = statementEnd + 1;
+        continue;
+      }
+
+      // Advance past an unknown statement, such as `rules_version`
+      const skippedFrom = i;
+      while (i < end && clean[i] !== ';' && clean[i] !== '{') {
+        i = clean[i] === "'" || clean[i] === '"' ? skipString(clean, i) : i + 1;
+      }
+      i = clean[i] === '{' ? (braces.get(i) ?? end) + 1 : i + 1;
+      if (/\b(?:allow|match|function|service)\b/.test(clean.slice(skippedFrom, i))) {
+        unreadLines.push(lineAt(skippedFrom));
       }
     }
-    if (!wrapsWhole) break;
-    s = s.slice(1, -1).trim();
-  }
-  return s;
-}
+  };
 
-function isLiteralTrue(expr: string): boolean {
-  return stripOuterParens(expr) === 'true';
-}
+  parseBlock(0, clean.length, '', { functions: new Map(), parent: null });
 
-function isLiteralFalse(expr: string): boolean {
-  return stripOuterParens(expr) === 'false';
-}
-
-function hasAuthCheck(expr: string): boolean {
-  return /\brequest\.auth\b/.test(expr);
-}
-
-function hasIdentityOrRoleCheck(expr: string): boolean {
-  return (
-    /\brequest\.auth\.uid\s*==/.test(expr) ||
-    /==\s*request\.auth\.uid\b/.test(expr) ||
-    /\brequest\.auth\.uid\s+in\b/.test(expr) ||
-    /\brequest\.auth\.token\./.test(expr) ||
-    /\b(get|exists|getAfter|existsAfter)\s*\(/.test(expr)
-  );
+  const versionMatch = /rules_version\s*=\s*['"]([0-9]+)['"]\s*;/.exec(clean);
+  return {
+    rulesVersion: versionMatch ? versionMatch[1]! : null,
+    rulesVersionLine: versionMatch ? lineAt(versionMatch.index) : 1,
+    hasFirestoreService: /service\s+cloud\.firestore\s*\{/.test(clean),
+    matches,
+    unreadLines,
+    suppressions,
+  };
 }
 
 function hasValidationCheck(expr: string): boolean {
@@ -391,6 +375,58 @@ function getPathSegments(fullPath: string): string[] {
     .filter((s) => s.length > 0 && !s.startsWith('{'));
 }
 
+/** Finds a way in that makes every check in `has` and none of the checks in `lacks`. */
+function findWay(ways: WaysIn, has: number, lacks: number): string | undefined {
+  for (const [checks, text] of ways) {
+    if ((checks & has) === has && (checks & lacks) === 0) return text;
+  }
+  return undefined;
+}
+
+function describeUnconditional(allow: ParsedAllow, wayCount: number): string {
+  if (!allow.hasIf) return 'missing if condition';
+  return wayCount > 1 ? 'one `||` branch is always true' : 'if true';
+}
+
+/** Distinct document lookups. Firestore bills repeated reads of one document once per request. */
+function findLookups(expr: string): string[] {
+  const lookups = new Set<string>();
+  for (const call of expr.matchAll(/(?<![\w.])(?:get|exists|getAfter|existsAfter)\s*\(/g)) {
+    let depth = 0;
+    let end = call.index;
+    do {
+      if (expr[end] === '(') depth += 1;
+      else if (expr[end] === ')') depth -= 1;
+      end += 1;
+    } while (end < expr.length && (depth > 0 || end < call.index + call[0].length));
+    lookups.add(expr.slice(call.index, end).replace(/\s+/g, ''));
+  }
+  return [...lookups];
+}
+
+/**
+ * Decides whether documents at this path belong to a user, and which check would prove it.
+ * Goes by the path wildcard, then the owner field these rules mention, then the collection name.
+ */
+function findOwnership(fullPath: string, conditions: string): { check: string; byPath: boolean } | null {
+  const segments = fullPath.split('/').filter(Boolean);
+  const wildcard = segments
+    .map((segment) => /^\{(\w+)\}$/.exec(segment)?.[1])
+    .find((name) => name !== undefined && isOwnerField(name));
+  if (wildcard) return { check: `request.auth.uid == ${wildcard}`, byPath: true };
+
+  const compared =
+    /\bresource\.data\.(\w+)\s*==\s*request\.auth\.uid\b/.exec(conditions) ??
+    /\brequest\.auth\.uid\s*==\s*(?:request\.)?resource\.data\.(\w+)/.exec(conditions);
+  const mentioned = [...conditions.matchAll(/\bresource\.data\.(\w+)/g)]
+    .map((match) => match[1]!)
+    .find(isOwnerField);
+  const field = compared?.[1] ?? mentioned;
+  const collection = segments.filter((segment) => !segment.startsWith('{')).at(-1)?.toLowerCase();
+  if (!field && !USER_OWNED_COLLECTIONS.has(collection ?? '')) return null;
+  return { check: `request.resource.data.${field ?? 'ownerId'} == request.auth.uid`, byPath: false };
+}
+
 export function auditFirestoreRules(rulesContent: string, filePath?: string): AuditReport {
   const findings: AuditFinding[] = [];
   const trimmed = rulesContent.trim();
@@ -415,6 +451,23 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
   }
 
   const parsed = parseFirestoreRules(rulesContent);
+  const budget: AnalysisBudget = { remainingChars: DEFAULT_BUDGET_CHARS };
+
+  const reportUnread = (line: number, matchPath?: string, snippet?: string): void => {
+    findings.push({
+      ruleId: 'FS-RULE-016',
+      severity: 'high',
+      category: 'rules',
+      title: 'Rule could not be fully analyzed',
+      message: `This statement${matchPath ? ` on ${matchPath}` : ''} is malformed, recursive, or nested too deeply to analyze, so access it grants may be missing from this report.`,
+      recommendation:
+        'Fix any syntax error, remove recursive helper functions, and keep helper calls within the 20 levels Firestore allows.',
+      line,
+      matchPath,
+      snippet,
+    });
+  };
+  for (const line of parsed.unreadLines) reportUnread(line);
 
   // FS-RULE-003: Missing or legacy rules_version
   if (parsed.rulesVersion !== '2') {
@@ -427,7 +480,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
         ? `rules_version is set to '${parsed.rulesVersion}'. Version 1 has deprecated recursive wildcard behavior and lacks collection group security semantics.`
         : "No rules_version = '2'; declaration found. Firestore defaults to v1 semantics when omitted.",
       recommendation: "Add `rules_version = '2';` at the top of firestore.rules.",
-      line: 1,
+      line: parsed.rulesVersionLine,
     });
   }
 
@@ -443,8 +496,6 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
     });
   }
 
-  const allExpandedTexts: string[] = [];
-
   for (const m of parsed.matches) {
     const isRecursiveWildcard = m.rawPath.includes('=**');
     const pathSegments = getPathSegments(m.fullPath).map((s) => s.toLowerCase());
@@ -455,9 +506,18 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
     let updateLine: number | undefined;
     let updateSnippet: string | undefined;
 
-    for (const allow of m.allows) {
-      const expanded = expandCondition(allow.condition, parsed.functions);
-      allExpandedTexts.push(expanded);
+    const allows = m.allows.map((allow) => {
+      const expansion = expandCondition(allow.condition, m.scope, budget);
+      const { ways, complete } = analyzeCondition(expansion.text);
+      return { allow, expanded: expansion.text, ways, complete: complete && expansion.complete };
+    });
+    const ownership = findOwnership(m.fullPath, allows.map((a) => a.expanded).join('\n'));
+
+    for (const { allow, expanded, ways, complete } of allows) {
+      if (!complete) reportUnread(allow.line, m.fullPath, allow.snippet);
+
+      // No way to satisfy the condition, as in `if false`
+      if (ways.size === 0) continue;
 
       if (allow.operations.includes('create')) {
         createExpanded = createExpanded ? `${createExpanded} || ${expanded}` : expanded;
@@ -468,22 +528,25 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
         updateSnippet = allow.snippet;
       }
 
-      if (isLiteralFalse(expanded)) {
-        continue;
-      }
-
-      const literalTrue = isLiteralTrue(expanded);
+      const unconditional = ways.has(0);
       const writes = isWriteOp(allow.operations);
       const reads = isReadOp(allow.operations);
 
+      // A condition is only as strong as the weakest way to satisfy it.
+      const anyone = findWay(ways, 0, Check.IDENTITY);
+      const anySignedIn = findWay(ways, Check.AUTH, Check.IDENTITY);
+      const hasStrongWay = findWay(ways, Check.IDENTITY, 0) !== undefined;
+      const via = (way: string | undefined): string =>
+        ways.size > 1 && way ? ` The \`||\` branch \`${way}\` is enough on its own.` : '';
+
       // FS-RULE-001: Open / unrestricted access
-      if (literalTrue) {
+      if (unconditional) {
         findings.push({
           ruleId: 'FS-RULE-001',
           severity: 'critical',
           category: 'rules',
           title: 'Unrestricted public access',
-          message: `Rule allows ${allow.operations.join(', ')} unconditionally (${allow.hasIf ? 'if true' : 'missing if condition'}) on ${m.fullPath}.`,
+          message: `Rule allows ${allow.operations.join(', ')} unconditionally (${describeUnconditional(allow, ways.size)}) on ${m.fullPath}.`,
           recommendation:
             'Restrict access with explicit authentication, ownership, or role checks instead of allowing unconditional access.',
           line: allow.line,
@@ -493,13 +556,13 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-002: Recursive wildcard with overly permissive access
-      if (isRecursiveWildcard && (literalTrue || (writes && !hasIdentityOrRoleCheck(expanded)))) {
+      if (isRecursiveWildcard && (unconditional || (writes && anyone !== undefined))) {
         findings.push({
           ruleId: 'FS-RULE-002',
           severity: 'critical',
           category: 'rules',
           title: 'Overly permissive recursive wildcard match',
-          message: `Recursive wildcard \`${m.rawPath}\` grants broad ${allow.operations.join(', ')} access across all nested documents and subcollections.`,
+          message: `Recursive wildcard \`${m.rawPath}\` grants broad ${allow.operations.join(', ')} access across all nested documents and subcollections.${via(anyone)}`,
           recommendation:
             'Replace recursive wildcard grants with explicit per-collection match blocks and keep a catch-all `allow read, write: if false;` if needed.',
           line: allow.line,
@@ -509,13 +572,13 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-004: Broad authenticated write without ownership/role check
-      if (writes && !literalTrue && hasAuthCheck(expanded) && !hasIdentityOrRoleCheck(expanded)) {
+      if (writes && !unconditional && anySignedIn !== undefined) {
         findings.push({
           ruleId: 'FS-RULE-004',
           severity: 'high',
           category: 'rules',
           title: 'Broad authenticated write without ownership or role check',
-          message: `Any signed-in user can perform ${allow.operations.join(', ')} on ${m.fullPath} without an ownership (\`request.auth.uid == ...\`) or role/claim check.`,
+          message: `Any signed-in user can perform ${allow.operations.join(', ')} on ${m.fullPath} without an ownership (\`request.auth.uid == ...\`) or role/claim check.${via(anySignedIn)}`,
           recommendation:
             'Verify document ownership (e.g. `resource.data.userId == request.auth.uid`) or custom claims (`request.auth.token.admin == true`).',
           line: allow.line,
@@ -525,10 +588,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-005: Unverified email check
-      if (
-        /\brequest\.auth\.token\.email\b/.test(expanded) &&
-        !/\brequest\.auth\.token\.email_verified\b/.test(expanded)
-      ) {
+      if (findWay(ways, Check.EMAIL, Check.EMAIL_VERIFIED) !== undefined) {
         findings.push({
           ruleId: 'FS-RULE-005',
           severity: 'high',
@@ -569,11 +629,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-008: hasOnly() / diff() without identity/ownership check
-      if (
-        writes &&
-        (/\bhasOnly\s*\(/.test(expanded) || /\.diff\s*\(/.test(expanded)) &&
-        !hasIdentityOrRoleCheck(expanded)
-      ) {
+      if (writes && findWay(ways, Check.FIELDS, Check.IDENTITY) !== undefined) {
         findings.push({
           ruleId: 'FS-RULE-008',
           severity: 'medium',
@@ -588,20 +644,22 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
         });
       }
 
-      // FS-RULE-009: Sensitive collection read/list exposure
-      if (
-        isSensitivePath &&
-        reads &&
-        !literalTrue &&
-        hasAuthCheck(expanded) &&
-        !hasIdentityOrRoleCheck(expanded)
-      ) {
+      // FS-RULE-009: Sensitive collection read/list exposure. An ownership or role check in another
+      // branch marks the collection as sensitive too, whatever its name.
+      const weakRead = hasStrongWay
+        ? findWay(ways, Check.AUTH, Check.IDENTITY | Check.OTHER)
+        : isSensitivePath
+          ? anySignedIn
+          : undefined;
+      if (reads && !unconditional && weakRead !== undefined) {
         findings.push({
           ruleId: 'FS-RULE-009',
           severity: 'medium',
           category: 'rules',
-          title: 'Broad read/list access on sensitive collection',
-          message: `Any authenticated user can ${allow.operations.join('/')} documents under sensitive path ${m.fullPath}, risking PII exposure or collection enumeration.`,
+          title: isSensitivePath
+            ? 'Broad read/list access on sensitive collection'
+            : 'Ownership or role check bypassed on read',
+          message: `Any authenticated user can ${allow.operations.join('/')} documents under ${isSensitivePath ? 'sensitive path ' : ''}${m.fullPath}, risking PII exposure or collection enumeration.${via(weakRead)}`,
           recommendation:
             'Restrict reads to the owning user (`request.auth.uid == userId` or `resource.data.uid == request.auth.uid`) or authorized roles, and separate `get` from `list` if needed.',
           line: allow.line,
@@ -612,7 +670,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
 
       // FS-RULE-010: Missing input validation on create/update/write
       if (
-        !literalTrue &&
+        !unconditional &&
         allow.operations.some((op) => op === 'create' || op === 'update' || op === 'write') &&
         !hasValidationCheck(expanded)
       ) {
@@ -655,7 +713,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-012: Cost/performance anti-pattern — excessive get/exists or get on list
-      const lookupMatches = expanded.match(/\b(get|exists|getAfter|existsAfter)\s*\(/g) ?? [];
+      const lookupMatches = findLookups(expanded);
       if (lookupMatches.length > 2) {
         findings.push({
           ruleId: 'FS-RULE-012',
@@ -687,8 +745,33 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
         });
       }
 
+      // FS-RULE-015: Owner of a new document is not tied to the caller
+      const forgeable = findWay(
+        ways,
+        Check.AUTH,
+        ownership?.byPath ? Check.OWNER_BOUND : Check.OWNER_BOUND | Check.NO_OWNER_FIELD,
+      );
+      if (
+        ownership &&
+        !unconditional &&
+        (allow.operations.includes('create') || allow.operations.includes('write')) &&
+        forgeable !== undefined
+      ) {
+        findings.push({
+          ruleId: 'FS-RULE-015',
+          severity: 'high',
+          category: 'rules',
+          title: 'Spoofable owner on create',
+          message: `A signed-in user can create a document on ${m.fullPath} in another user's name, because the rule never ties the new document to \`request.auth.uid\`.${via(forgeable)}`,
+          recommendation: `Require \`${ownership.check}\` when creating documents.`,
+          line: allow.line,
+          matchPath: m.fullPath,
+          snippet: allow.snippet,
+        });
+      }
+
       // FS-RULE-013: Broad allow write instead of granular create/update/delete
-      if (allow.operations.includes('write') && !literalTrue) {
+      if (allow.operations.includes('write') && !unconditional) {
         findings.push({
           ruleId: 'FS-RULE-013',
           severity: 'low',
@@ -705,7 +788,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
     }
 
     // FS-RULE-006: Create vs Update validation bypass
-    if (createExpanded && updateExpanded && !isLiteralFalse(updateExpanded)) {
+    if (createExpanded && updateExpanded) {
       const createValidates = hasValidationCheck(createExpanded);
       const updateValidates = hasValidationCheck(updateExpanded);
       if (createValidates && !updateValidates) {
@@ -750,10 +833,11 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
     }
   }
 
-  // Ensure allExpandedTexts is used to suppress unused var (no-op reference avoided by not keeping dead var)
-  void allExpandedTexts;
+  const matchLineOf = new Map(parsed.matches.flatMap((m) => m.allows.map((a) => [a.line, m.line])));
+  const isSuppressed = ({ ruleId, line = 0 }: AuditFinding): boolean =>
+    [line, matchLineOf.get(line) ?? line].some((l) => parsed.suppressions.get(l)?.has(ruleId));
 
-  const sorted = sortFindings(findings);
+  const sorted = sortFindings(findings.filter((finding) => !isSuppressed(finding)));
   return {
     target: 'rules',
     filePath,

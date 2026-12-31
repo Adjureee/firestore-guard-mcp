@@ -65,7 +65,7 @@
 
           <div class="trust-strip">
             <span><strong>0</strong> network calls</span>
-            <span><strong>23</strong> security &amp; index rules</span>
+            <span><strong>25</strong> security &amp; index rules</span>
             <span><strong>2</strong> runtime deps</span>
             <span><strong>100/100</strong> mcp-bench Grade A</span>
           </div>
@@ -162,7 +162,7 @@ Score: <span class="t-crit">34/100 (Grade F)</span> | Total: 3
           <article class="card">
             <div class="card-icon" aria-hidden="true">🧩</div>
             <h3>Helper function expansion</h3>
-            <p>Resolves custom <code>isSignedIn()</code> / <code>isOwner()</code> helpers inside <code>firestore.rules</code> instead of naive regex matching.</p>
+            <p>Expands <code>isSignedIn()</code> / <code>isOwner(id)</code> helpers with their arguments and checks every <code>||</code> branch on its own.</p>
           </article>
           <article class="card">
             <div class="card-icon" aria-hidden="true">🔌</div>
@@ -172,7 +172,7 @@ Score: <span class="t-crit">34/100 (Grade F)</span> | Total: 3
           <article class="card">
             <div class="card-icon" aria-hidden="true">🛡️</div>
             <h3>CI-ready exit gates</h3>
-            <p>Deterministic <code>0–100</code> scoring, <code>--json</code> output, and <code>--fail-on &lt;severity&gt;</code> exit codes for GitHub Actions.</p>
+            <p>Deterministic <code>0–100</code> scoring, JSON and SARIF output, and <code>--fail-on &lt;severity&gt;</code> exit codes for GitHub Actions.</p>
           </article>
           <article class="card">
             <div class="card-icon" aria-hidden="true">📦</div>
@@ -314,7 +314,7 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
     <section id="coverage" class="section section-alt">
       <div class="container">
         <div class="section-heading">
-          <span class="kicker">23 Static Checks</span>
+          <span class="kicker">25 Static Checks</span>
           <h2>Audit Rules &amp; Indexes Coverage</h2>
           <p>Starts at <strong>100</strong>: Critical <code>-30</code>, High <code>-15</code>, Medium <code>-8</code>, Low <code>-3</code>, Info <code>0</code>.</p>
         </div>
@@ -337,10 +337,10 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
               <tr><th>Rule ID</th><th>Target</th><th>Severity</th><th>What It Catches</th></tr>
             </thead>
             <tbody>
-              <tr data-sev="critical"><td><code>FS-RULE-001</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Unrestricted public access (<code>if true</code> or missing <code>if</code> condition)</td></tr>
+              <tr data-sev="critical"><td><code>FS-RULE-001</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Unrestricted public access (<code>if true</code>, an always-true <code>||</code> branch, or missing <code>if</code> condition)</td></tr>
               <tr data-sev="critical"><td><code>FS-RULE-002</code></td><td>Rules</td><td><span class="sev sev-critical">Critical</span></td><td>Overly permissive recursive wildcard (<code>match /{document=**}</code>)</td></tr>
               <tr data-sev="high"><td><code>FS-RULE-003</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Missing or legacy <code>rules_version</code> (not <code>'2'</code>)</td></tr>
-              <tr data-sev="high"><td><code>FS-RULE-004</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Broad authenticated write (<code>request.auth != null</code> without ownership/role check)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-004</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Broad authenticated write (<code>request.auth != null</code> without ownership/role check, even behind a stronger <code>||</code> branch)</td></tr>
               <tr data-sev="high"><td><code>FS-RULE-005</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td><code>request.auth.token.email</code> checked without <code>email_verified</code></td></tr>
               <tr data-sev="high"><td><code>FS-RULE-006</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td><code>create</code> vs. <code>update</code> validation bypass (validated on create, unvalidated on update)</td></tr>
               <tr data-sev="high"><td><code>FS-RULE-007</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Privilege escalation via user-supplied <code>request.resource.data</code> or unprotected <code>role</code>/<code>isAdmin</code></td></tr>
@@ -351,6 +351,8 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
               <tr data-sev="low"><td><code>FS-RULE-012</code></td><td>Rules</td><td><span class="sev sev-low">Low</span></td><td>High <code>get()</code>/<code>exists()</code> lookup count (&gt;2) or lookups inside <code>read</code>/<code>list</code></td></tr>
               <tr data-sev="low"><td><code>FS-RULE-013</code></td><td>Rules</td><td><span class="sev sev-low">Low</span></td><td>Coarse-grained <code>allow write</code> instead of explicit <code>create</code>, <code>update</code>, <code>delete</code></td></tr>
               <tr data-sev="info"><td><code>FS-RULE-014</code></td><td>Rules</td><td><span class="sev sev-info">Info</span></td><td>Empty rules file or missing <code>service cloud.firestore</code> match blocks</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-015</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Spoofable owner on <code>create</code> (new document not tied to <code>request.auth.uid</code>)</td></tr>
+              <tr data-sev="high"><td><code>FS-RULE-016</code></td><td>Rules</td><td><span class="sev sev-high">High</span></td><td>Rule could not be fully analyzed (malformed, recursive, or nested too deeply)</td></tr>
               <tr data-sev="critical"><td><code>FS-IDX-001</code></td><td>Indexes</td><td><span class="sev sev-critical">Critical</span></td><td>Invalid JSON syntax or malformed top-level structure</td></tr>
               <tr data-sev="high"><td><code>FS-IDX-002</code></td><td>Indexes</td><td><span class="sev sev-high">High</span></td><td>Malformed composite index (missing <code>collectionGroup</code>, invalid <code>queryScope</code>/<code>order</code>)</td></tr>
               <tr data-sev="high"><td><code>FS-IDX-003</code></td><td>Indexes</td><td><span class="sev sev-high">High</span></td><td>Exact duplicate composite index definitions</td></tr>
