@@ -22,3 +22,5 @@ ts	id	event	commit	hash	note	result
 2026-12-31T01:39:52Z	hostile-input-ends	mutate	8eb757b	12d66ba5b08a46ee	killed 2, survived 18, invalid 0. 20 planted of 2282 possible, seed 1. Report in verify/mutation/hostile-input-ends.txt	killed 2 of 20
 2026-12-31T01:40:31Z	sarif-one-to-one	mutate	8eb757b	80255cdfcdadb1ae	killed 18, survived 2, invalid 0. 20 planted of 422 possible, seed 1. Report in verify/mutation/sarif-one-to-one.txt	killed 18 of 20
 2026-12-31T01:41:24Z	session-limits	mutate	8eb757b	658731e0939d570b	killed 14, survived 6, invalid 0. 20 planted of 136 possible, seed 1. Report in verify/mutation/session-limits.txt	killed 14 of 20
+2026-12-31T01:41:35Z	every-rule	add	e83b115	45fdebec35deaf41	Each rule from FS-RULE-001 to FS-RULE-016 is reported on the line of its known pattern and not on the corrected version, and rules hidden by helpers, || branches or odd syntax are reported too	unchecked
+2026-12-31T01:41:36Z	every-rule	run	e83b115	45fdebec35deaf41	exit 0, 10.5 s	holds

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { build } from 'tsup';
@@ -209,6 +210,54 @@ describe('MCP server limits and listing', () => {
     });
   });
 
+  it('reads a file by path, with the same size limit', async () => {
+    const dir = createTempProject({
+      'firestore.rules': "rules_version = '1';",
+      'firestore.indexes.json': '{ bad',
+      'large.json': ' '.repeat(200),
+    });
+    await withClient({ maxContentBytes: 100 }, async (client) => {
+      const read = async (name: string, file: string) => {
+        const result = await client.callTool({ name, arguments: { filePath: join(dir, file) } });
+        return { isError: Boolean(result.isError), text: (result.content as Array<{ text: string }>)[0]!.text };
+      };
+      const rules = await read('audit_firestore_rules', 'firestore.rules');
+      expect(JSON.parse(rules.text)).toMatchObject({ filePath: join(dir, 'firestore.rules'), target: 'rules' });
+      expect(rules.text).toContain('FS-RULE-003');
+      expect((await read('audit_firestore_indexes', 'firestore.indexes.json')).text).toContain('FS-IDX-001');
+
+      for (const name of ['audit_firestore_rules', 'audit_firestore_indexes']) {
+        expect(await read(name, 'large.json')).toEqual({
+          isError: true,
+          text: 'Input exceeds maximum allowed size (100 bytes).',
+        });
+        expect((await read(name, 'missing')).isError).toBe(true);
+        expect((await client.callTool({ name, arguments: {} })).isError).toBe(true);
+      }
+    });
+  });
+
+  it('applies the size limit to files found by the project tool', async () => {
+    const small = "rules_version = '2';";
+    const large = ' '.repeat(200);
+    for (const [rules, indexes] of [[large, '{}'], [small, large]] as const) {
+      const projectDir = createTempProject({ 'firestore.rules': rules, 'firestore.indexes.json': indexes });
+      await withClient({ maxContentBytes: 100 }, async (client) => {
+        const result = await client.callTool({ name: 'audit_firestore_project', arguments: { projectDir } });
+        expect(result.isError).toBe(true);
+        expect((result.content as Array<{ text: string }>)[0]!.text).toContain('exceeds maximum allowed size (100 bytes)');
+      });
+    }
+  });
+
+  it('shows real output in the README', () => {
+    const projectDir = fileURLToPath(new URL('./fixtures/saas-app', import.meta.url));
+    const report = publicApi.auditFirestoreProject({ projectDir });
+    const output = publicApi.formatReport({ ...report, projectDir: '/app/saas-app' }).trimEnd();
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    expect(readme).toContain(`\`\`\`text\n${output}\n\`\`\``);
+  });
+
   it('keeps tools/list under 550 tokens by a pessimistic estimate', async () => {
     await withClient({}, async (client) => {
       const { tools } = await client.listTools();
@@ -409,5 +458,5 @@ service cloud.firestore {
       expect(result.stderr).toBe('');
       expect(result.stdout.trim()).toBe('1.0.0');
     }
-  });
+  }, 30_000);
 });

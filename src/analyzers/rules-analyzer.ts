@@ -3,9 +3,11 @@ import type { AuditFinding, AuditReport } from '../types.js';
 import {
   analyzeCondition,
   Check,
-  DEFAULT_BUDGET_CHARS,
+  DEFAULT_WORK_BUDGET,
   expandCondition,
+  findLookups,
   isOwnerField,
+  MAX_LOOKUPS,
   parseFunctionBody,
   skipString,
   type AnalysisBudget,
@@ -215,11 +217,23 @@ function matchBraces(source: string): Map<number, number> {
   return pairs;
 }
 
-/** Offset of the `;` that ends a statement. A `;` inside a string does not count. */
+const NEXT_STATEMENT = /(?<![\w.$])(?:allow\s+(?:read|get|list|write|create|update|delete)\b|match\s+\/|function\s+\w+\s*\()/y;
+
+/**
+ * Offset where the statement ends: its `;`, or the next statement when the `;` is missing.
+ * Neither counts inside a string.
+ */
 function findStatementEnd(source: string, from: number, end: number): number {
   for (let i = from; i < end; i += 1) {
-    if (source[i] === "'" || source[i] === '"') i = skipString(source, i) - 1;
-    else if (source[i] === ';') return i;
+    const ch = source[i];
+    if (ch === "'" || ch === '"') {
+      i = skipString(source, i) - 1;
+    } else if (ch === ';') {
+      return i;
+    } else if (ch === 'a' || ch === 'm' || ch === 'f') {
+      NEXT_STATEMENT.lastIndex = i;
+      if (NEXT_STATEMENT.test(source)) return i;
+    }
   }
   return end;
 }
@@ -311,17 +325,18 @@ function parseFirestoreRules(source: string): ParsedRules {
         const hasIf = allowMatch[2] !== undefined;
         const conditionStart = i + allowMatch[0].length;
         const statementEnd = findStatementEnd(clean, conditionStart, end);
+        const nextStatement = clean[statementEnd] === ';' ? statementEnd + 1 : statementEnd;
         currentAllows.push({
           operations: allowMatch[1]!.split(',').map((op) => op.trim()),
           condition: hasIf ? clean.slice(conditionStart, statementEnd).trim() : 'true',
           hasIf,
           line: lineAt(i),
           snippet: clean
-            .slice(i, statementEnd + 1)
+            .slice(i, nextStatement)
             .replace(/\s+/g, ' ')
             .trim(),
         });
-        i = statementEnd + 1;
+        i = nextStatement;
         continue;
       }
 
@@ -386,25 +401,55 @@ function findWay(ways: WaysIn, has: number, lacks: number): string | undefined {
   return undefined;
 }
 
+interface WeakWrite {
+  way: string;
+  title: string;
+  problem: string;
+  recommendation: string;
+}
+
+/** Finds the least protected way to satisfy a write condition, if any falls short of proving who is calling. */
+function findWeakWrite(ways: WaysIn, operations: string[], path: string): WeakWrite | undefined {
+  const action = `${operations.join(', ')} on ${path}`;
+  const recommendation =
+    'Verify document ownership (e.g. `resource.data.userId == request.auth.uid`) or custom claims (`request.auth.token.admin == true`).';
+
+  const noSignIn = findWay(ways, 0, Check.AUTH);
+  if (noSignIn !== undefined) {
+    return {
+      way: noSignIn,
+      title: 'Write allowed without sign-in',
+      problem: `Nothing in this rule checks who is calling, so anyone can perform ${action} without signing in.`,
+      recommendation,
+    };
+  }
+
+  const anySignedIn = findWay(ways, Check.AUTH, Check.IDENTITY | Check.CLAIMED);
+  if (anySignedIn !== undefined) {
+    return {
+      way: anySignedIn,
+      title: 'Broad authenticated write without ownership or role check',
+      problem: `Any signed-in user can perform ${action} without an ownership (\`request.auth.uid == ...\`) or role/claim check.`,
+      recommendation,
+    };
+  }
+
+  const claimed = findWay(ways, Check.CLAIMED, Check.IDENTITY);
+  if (claimed !== undefined && operations.some((op) => op === 'update' || op === 'write')) {
+    return {
+      way: claimed,
+      title: 'Document takeover through caller-supplied owner',
+      problem: `The rule for ${action} compares the caller only with \`request.resource.data\`, which the caller writes. A signed-in user can update someone else's document by putting their own ID in it.`,
+      recommendation:
+        'On update, compare the caller with the stored document (e.g. `resource.data.ownerId == request.auth.uid`) and keep the owner field unchanged.',
+    };
+  }
+  return undefined;
+}
+
 function describeUnconditional(allow: ParsedAllow, wayCount: number): string {
   if (!allow.hasIf) return 'missing if condition';
   return wayCount > 1 ? 'one `||` branch is always true' : 'if true';
-}
-
-/** Distinct document lookups. Firestore bills repeated reads of one document once per request. */
-function findLookups(expr: string): string[] {
-  const lookups = new Set<string>();
-  for (const call of expr.matchAll(/(?<![\w.])(?:get|exists|getAfter|existsAfter)\s*\(/g)) {
-    let depth = 0;
-    let end = call.index;
-    do {
-      if (expr[end] === '(') depth += 1;
-      else if (expr[end] === ')') depth -= 1;
-      end += 1;
-    } while (end < expr.length && (depth > 0 || end < call.index + call[0].length));
-    lookups.add(expr.slice(call.index, end).replace(/\s+/g, ''));
-  }
-  return [...lookups];
 }
 
 /**
@@ -454,7 +499,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
   }
 
   const parsed = parseFirestoreRules(rulesContent);
-  const budget: AnalysisBudget = { remainingChars: DEFAULT_BUDGET_CHARS };
+  const budget: AnalysisBudget = { remainingWork: DEFAULT_WORK_BUDGET };
 
   const reportUnread = (line: number, matchPath?: string, snippet?: string): void => {
     findings.push({
@@ -511,7 +556,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
 
     const allows = m.allows.map((allow) => {
       const expansion = expandCondition(allow.condition, m.scope, budget);
-      const { ways, complete } = analyzeCondition(expansion.text);
+      const { ways, complete } = analyzeCondition(expansion.text, budget);
       return { allow, expanded: expansion.text, ways, complete: complete && expansion.complete };
     });
     const ownership = findOwnership(m.fullPath, allows.map((a) => a.expanded).join('\n'));
@@ -536,9 +581,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       const reads = isReadOp(allow.operations);
 
       // A condition is only as strong as the weakest way to satisfy it.
-      const anyone = findWay(ways, 0, Check.IDENTITY);
-      const anySignedIn = findWay(ways, Check.AUTH, Check.IDENTITY);
-      const hasStrongWay = findWay(ways, Check.IDENTITY, 0) !== undefined;
+      const weakWrite = writes ? findWeakWrite(ways, allow.operations, m.fullPath) : undefined;
       const via = (way: string | undefined): string =>
         ways.size > 1 && way ? ` The \`||\` branch \`${way}\` is enough on its own.` : '';
 
@@ -559,13 +602,13 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-002: Recursive wildcard with overly permissive access
-      if (isRecursiveWildcard && (unconditional || (writes && anyone !== undefined))) {
+      if (isRecursiveWildcard && (unconditional || weakWrite)) {
         findings.push({
           ruleId: 'FS-RULE-002',
           severity: 'critical',
           category: 'rules',
           title: 'Overly permissive recursive wildcard match',
-          message: `Recursive wildcard \`${m.rawPath}\` grants broad ${allow.operations.join(', ')} access across all nested documents and subcollections.${via(anyone)}`,
+          message: `Recursive wildcard \`${m.rawPath}\` grants broad ${allow.operations.join(', ')} access across all nested documents and subcollections.${via(weakWrite?.way)}`,
           recommendation:
             'Replace recursive wildcard grants with explicit per-collection match blocks and keep a catch-all `allow read, write: if false;` if needed.',
           line: allow.line,
@@ -574,16 +617,15 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
         });
       }
 
-      // FS-RULE-004: Broad authenticated write without ownership/role check
-      if (writes && !unconditional && anySignedIn !== undefined) {
+      // FS-RULE-004: Write without an ownership or role check
+      if (weakWrite && !unconditional) {
         findings.push({
           ruleId: 'FS-RULE-004',
           severity: 'high',
           category: 'rules',
-          title: 'Broad authenticated write without ownership or role check',
-          message: `Any signed-in user can perform ${allow.operations.join(', ')} on ${m.fullPath} without an ownership (\`request.auth.uid == ...\`) or role/claim check.${via(anySignedIn)}`,
-          recommendation:
-            'Verify document ownership (e.g. `resource.data.userId == request.auth.uid`) or custom claims (`request.auth.token.admin == true`).',
+          title: weakWrite.title,
+          message: `${weakWrite.problem}${via(weakWrite.way)}`,
+          recommendation: weakWrite.recommendation,
           line: allow.line,
           matchPath: m.fullPath,
           snippet: allow.snippet,
@@ -632,7 +674,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-008: hasOnly() / diff() without identity/ownership check
-      if (writes && findWay(ways, Check.FIELDS, Check.IDENTITY) !== undefined) {
+      if (writes && findWay(ways, Check.FIELDS, Check.IDENTITY | Check.CLAIMED) !== undefined) {
         findings.push({
           ruleId: 'FS-RULE-008',
           severity: 'medium',
@@ -648,12 +690,13 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-009: Sensitive collection read/list exposure. An ownership or role check in another
-      // branch marks the collection as sensitive too, whatever its name.
-      const weakRead = hasStrongWay
-        ? findWay(ways, Check.AUTH, Check.IDENTITY | Check.OTHER)
-        : isSensitivePath
-          ? anySignedIn
-          : undefined;
+      // branch marks the collection as sensitive too, whatever its name. Next to such a check, a branch
+      // that reads the document, as in `resource.data.public == true`, is a deliberate opening.
+      const identified = Check.IDENTITY | Check.CLAIMED;
+      const hasStrongWay = findWay(ways, Check.IDENTITY, 0) !== undefined || findWay(ways, Check.CLAIMED, 0) !== undefined;
+      const accepted = hasStrongWay ? identified | Check.DATA : identified;
+      const publicRead = findWay(ways, 0, accepted | Check.AUTH);
+      const weakRead = hasStrongWay || isSensitivePath ? (publicRead ?? findWay(ways, 0, accepted)) : undefined;
       if (reads && !unconditional && weakRead !== undefined) {
         findings.push({
           ruleId: 'FS-RULE-009',
@@ -662,7 +705,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
           title: isSensitivePath
             ? 'Broad read/list access on sensitive collection'
             : 'Ownership or role check bypassed on read',
-          message: `Any authenticated user can ${allow.operations.join('/')} documents under ${isSensitivePath ? 'sensitive path ' : ''}${m.fullPath}, risking PII exposure or collection enumeration.${via(weakRead)}`,
+          message: `${publicRead === undefined ? 'Any authenticated user' : 'Anyone, signed in or not,'} can ${allow.operations.join('/')} documents under ${isSensitivePath ? 'sensitive path ' : ''}${m.fullPath}, risking PII exposure or collection enumeration.${via(weakRead)}`,
           recommendation:
             'Restrict reads to the owning user (`request.auth.uid == userId` or `resource.data.uid == request.auth.uid`) or authorized roles, and separate `get` from `list` if needed.',
           line: allow.line,
@@ -723,7 +766,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
           severity: 'low',
           category: 'rules',
           title: 'High document lookup count in single rule',
-          message: `Rule on ${m.fullPath} performs ${lookupMatches.length} \`get()\`/\`exists()\` calls, which increases billed reads and risks hitting Firestore's 10-call limit.`,
+          message: `Rule on ${m.fullPath} performs ${lookupMatches.length}${lookupMatches.length === MAX_LOOKUPS ? ' or more' : ''} \`get()\`/\`exists()\` calls, which increases billed reads and risks hitting Firestore's 10-call limit.`,
           recommendation:
             'Use Firebase Auth custom claims (`request.auth.token`) or denormalize authorization fields onto the document.',
           line: allow.line,

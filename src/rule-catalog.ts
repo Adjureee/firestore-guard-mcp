@@ -25,8 +25,9 @@ export const RULE_CATALOG: Record<string, RuleInfo> = {
   },
   'FS-RULE-004': {
     severity: 'high',
-    title: 'Broad authenticated write',
-    description: 'Any signed-in user can write, because a way to satisfy the rule has no ownership or role check.',
+    title: 'Write without an ownership or role check',
+    description:
+      'Someone other than the owner can write: a way to satisfy the rule needs no sign-in, accepts any signed-in user, or trusts an owner ID in the incoming document.',
   },
   'FS-RULE-005': {
     severity: 'high',
@@ -51,7 +52,7 @@ export const RULE_CATALOG: Record<string, RuleInfo> = {
   'FS-RULE-009': {
     severity: 'medium',
     title: 'Broad read on sensitive collection',
-    description: 'Any signed-in user can read a collection that is sensitive by name or guarded in another || branch.',
+    description: 'Strangers can read a collection that is sensitive by name or guarded in another || branch.',
   },
   'FS-RULE-010': {
     severity: 'medium',

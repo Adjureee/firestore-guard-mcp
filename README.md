@@ -32,25 +32,20 @@ A single overlooked line in `firestore.rules` can expose an entire database or l
 
 ## What It Looks Like
 
-```text
-firestore-guard-mcp Audit — Project (/app/my-firebase-project)
-Score: 34/100 (Grade F) | Total: 5 (critical: 1, high: 2, medium: 2, low: 0, info: 0)
+For [this small project](./tests/fixtures/saas-app/firestore.rules), `firestore-guard-mcp audit` prints:
 
-[CRITICAL] FS-RULE-001: Unrestricted public access (line 22, match /databases/{database}/documents/posts/{postId})
+```text
+firestore-guard-mcp Audit — Project (/app/saas-app)
+Score: 47/100 (Grade F) | Total: 3 (critical: 1, high: 1, medium: 1, low: 0, info: 0)
+
+[CRITICAL] FS-RULE-001: Unrestricted public access (line 12, match /databases/{database}/documents/posts/{postId})
   Issue: Rule allows read unconditionally (if true) on /databases/{database}/documents/posts/{postId}.
   Code:  allow read: if true;
   Fix:   Restrict access with explicit authentication, ownership, or role checks instead of allowing unconditional access.
-
-[HIGH] FS-RULE-006: Create vs. update validation bypass (line 16, match /databases/{database}/documents/users/{userId})
-  Issue: On /databases/{database}/documents/users/{userId}, `create` validates incoming document fields, but `update` omits validation/diff checks.
-  Code:  allow update: if request.auth.uid == userId;
-  Fix:   Enforce the same schema/type/size checks on `update` and lock immutable fields using `request.resource.data.diff(resource.data).affectedKeys()`.
-
-[HIGH] FS-RULE-005: Email authorization without email_verified check (line 29, match /databases/{database}/documents/admin/{docId})
-  Issue: Rule checks `request.auth.token.email` without verifying `request.auth.token.email_verified == true`.
-  Code:  allow read, write: if request.auth.token.email == 'admin@example.com';
-  Fix:   Require `request.auth.token.email_verified == true` alongside any `request.auth.token.email` comparison.
-
+[HIGH] FS-RULE-004: Broad authenticated write without ownership or role check (line 13, match /databases/{database}/documents/posts/{postId})
+  Issue: Any signed-in user can perform delete on /databases/{database}/documents/posts/{postId} without an ownership (`request.auth.uid == ...`) or role/claim check. The `||` branch `request.auth != null` is enough on its own.
+  Code:  allow delete: if isAdmin() || isSignedIn();
+  Fix:   Verify document ownership (e.g. `resource.data.userId == request.auth.uid`) or custom claims (`request.auth.token.admin == true`).
 [MEDIUM] FS-IDX-004: Redundant prefix composite index (match orders)
   Issue: indexes[0] (orders) is a strict prefix of indexes[1] with identical sort/array modes.
   Fix:   Remove indexes[0] because queries it serves are already covered by indexes[1].
@@ -208,12 +203,12 @@ const sarif = formatSarif(projectReport, './my-firebase-app'); // paths relative
 | `FS-RULE-001` | **Critical** | Unrestricted public access (`if true`, an always-true `\|\|` branch, or missing `if` condition) |
 | `FS-RULE-002` | **Critical** | Overly permissive recursive wildcard (`match /{document=**}`) |
 | `FS-RULE-003` | **High** | Missing or legacy `rules_version` (not `'2'`) |
-| `FS-RULE-004` | **High** | Broad authenticated write (`request.auth != null` without ownership/role check, even behind a stronger `\|\|` branch) |
+| `FS-RULE-004` | **High** | Write without an ownership/role check, even behind a stronger `\|\|` branch: nobody has to sign in, any signed-in user gets in, or an `update` trusts the owner ID in `request.resource.data` |
 | `FS-RULE-005` | **High** | `request.auth.token.email` checked without `request.auth.token.email_verified` |
 | `FS-RULE-006` | **High** | `create` vs. `update` validation bypass (validated on create, unvalidated on update) |
 | `FS-RULE-007` | **High** | Privilege escalation via user-supplied `request.resource.data` or unprotected sensitive fields (`role`, `isAdmin`, `permissions`, etc.) |
 | `FS-RULE-008` | **Medium** | `hasOnly()` / `diff()` field restrictions without an identity/ownership check |
-| `FS-RULE-009` | **Medium** | Broad read/list access on sensitive collections (`users`, `orders`, `payments`, `admin`, `private`, etc.), or on any collection where a sign-in-only `\|\|` branch bypasses an ownership/role check |
+| `FS-RULE-009` | **Medium** | Broad read/list access on sensitive collections (`users`, `orders`, `payments`, `admin`, `private`, etc.), or on any collection where a weaker `\|\|` branch bypasses an ownership/role check |
 | `FS-RULE-010` | **Medium** | Missing data type (`is string`, `is int`, etc.) or `.size()` bounds on writes |
 | `FS-RULE-011` | **Medium** | Temporary or expired test-mode time-bomb rules (`request.time < timestamp.date(...)`) |
 | `FS-RULE-012` | **Low** | High `get()`/`exists()` lookup count (>2 per rule) or lookups inside `read`/`list` rules |
@@ -240,7 +235,13 @@ Above a `match` line, the comment covers the `allow` statements directly inside 
 
 #### What it does not check
 
-A score of 100 means no known pattern matched, not that the rules are safe. Two cases it does not report yet: a write that needs no sign-in but has some other condition, and an `update` that checks the owner only in `request.resource.data`, which the caller controls. Test your rules in the Firebase Emulator too.
+A score of 100 means no known pattern matched, not that the rules are safe. The analyzer reads the rules only, so it does not tell you:
+
+- whether a role, a custom claim, or a member list is itself protected from tampering
+- whether a public read is intended on a collection without a sensitive name, unless the condition is always true
+- anything about a second database: with several `firestore` entries in `firebase.json`, only the first one is audited
+
+Writes that are meant to be public, such as a contact form, are reported as `FS-RULE-004`. Suppress that rule on the line if it is intended. Test your rules in the Firebase Emulator too.
 
 ### Firestore Indexes (`firestore.indexes.json`)
 

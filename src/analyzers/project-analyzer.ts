@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sortFindings, summarizeFindings } from '../scoring.js';
 import type { AuditFinding, AuditReport, ProjectAuditReport } from '../types.js';
@@ -9,6 +9,8 @@ export interface ProjectAuditOptions {
   projectDir?: string;
   rulesPath?: string;
   indexesPath?: string;
+  /** Refuse a rules or indexes file larger than this. No limit by default. */
+  maxContentBytes?: number;
 }
 
 interface FirebaseJsonFirestoreConfig {
@@ -34,6 +36,13 @@ function discoverFromFirebaseJson(projectDir: string): FirebaseJsonFirestoreConf
   }
 }
 
+function readContent(path: string, maxBytes = Infinity): string {
+  if (statSync(path).size > maxBytes) {
+    throw new Error(`${path} exceeds maximum allowed size (${maxBytes} bytes).`);
+  }
+  return readFileSync(path, 'utf8');
+}
+
 export function auditFirestoreProject(options: ProjectAuditOptions = {}): ProjectAuditReport {
   const projectDir = resolve(options.projectDir ?? process.cwd());
   const discovered = discoverFromFirebaseJson(projectDir);
@@ -54,14 +63,14 @@ export function auditFirestoreProject(options: ProjectAuditOptions = {}): Projec
 
   if (existsSync(candidateRules)) {
     rulesFile = candidateRules;
-    const content = readFileSync(candidateRules, 'utf8');
+    const content = readContent(candidateRules, options.maxContentBytes);
     rulesReport = auditFirestoreRules(content, candidateRules);
     findings.push(...rulesReport.findings);
   }
 
   if (existsSync(candidateIndexes)) {
     indexesFile = candidateIndexes;
-    const content = readFileSync(candidateIndexes, 'utf8');
+    const content = readContent(candidateIndexes, options.maxContentBytes);
     indexesReport = auditFirestoreIndexes(content, candidateIndexes);
     findings.push(...indexesReport.findings);
   }
