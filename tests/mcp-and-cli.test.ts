@@ -257,10 +257,14 @@ describe('MCP server limits and listing', () => {
       ...files,
       'firebase.json': JSON.stringify({ firestore: { rules: 'rules/firestore.rules' } }),
     });
-    for (const args of [['audit', typo, '--rules', 'firestore.rule'], ['audit', typo, '--indexes', 'index.json'], ['audit', configured]]) {
+    for (const [args, label] of [
+      [['audit', typo, '--rules', 'firestore.rule'], 'Rules'],
+      [['audit', typo, '--indexes', 'index.json'], 'Indexes'],
+      [['audit', configured], 'Rules'],
+    ] as const) {
       const result = await runCli([...args, '--fail-on', 'critical']);
       expect(result).toMatchObject({ exitCode: 2, stdout: '' });
-      expect(result.stderr).toMatch(/^Error: (Rules|Indexes) file not found: /);
+      expect(result.stderr).toContain(`Error: ${label} file not found: `);
     }
     await withClient({}, async (client) => {
       const result = await client.callTool({
@@ -295,6 +299,19 @@ describe('MCP server limits and listing', () => {
     const sarif = await runCli(['audit', projectDir, '--format', 'sarif']);
     expect(sarif.stderr).toBe(`Note: ${note}`);
     expect(JSON.parse(sarif.stdout).version).toBe('2.1.0');
+  });
+
+  it('adds no note about what it did not audit when nothing was left out', () => {
+    const files = { 'firestore.rules': "rules_version = '2';", 'firestore.indexes.json': '{"indexes":[]}' };
+    for (const firebaseJson of ['{"hosting":{}}', '{"firestore":[{"rules":"firestore.rules"}]}', '{"firestore":{}}']) {
+      const projectDir = createTempProject({ ...files, 'firebase.json': firebaseJson });
+      // The rules file is exactly as large as the limit.
+      const report = publicApi.auditFirestoreProject({ projectDir, maxContentBytes: files['firestore.rules'].length });
+      expect(report.rulesFile).toBeDefined();
+      expect(report.indexesFile).toBeDefined();
+      expect(report).not.toHaveProperty('notes');
+    }
+    expect(publicApi.auditFirestoreProject({ projectDir: createTempProject({}) })).not.toHaveProperty('notes');
   });
 
   it('shows real output in the README', () => {
