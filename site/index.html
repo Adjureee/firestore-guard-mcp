@@ -27,7 +27,10 @@
   <link rel="modulepreload" href="/scene.js">
   <link rel="modulepreload" href="/replay.js">
   <script type="module" src="/app.js"></script>
-  <noscript><style>.js-only { display: none !important; }</style></noscript>
+  <noscript><style>
+    .js-only, .packet, main button, main input, main .tabs, .cockpit-bar, main .filter { display: none !important; }
+    main [role="tabpanel"] { display: block !important; }
+  </style></noscript>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -72,7 +75,7 @@
             <div>
               <span class="grade" data-grade>Grade F</span>
               <p class="gate-verdict" id="gate-verdict">Everyone gets in.</p>
-              <p class="gate-count js-only" id="gate-count" aria-hidden="true">0 let in, 0 turned away</p>
+              <p class="gate-count js-only" id="gate-count" aria-hidden="true">Intruders: 0 in, 0 out</p>
             </div>
           </div>
           <div class="gate-side">
@@ -176,7 +179,7 @@
       <div class="wrap">
         <div class="heading">
           <h2>One line goes in. A verdict comes out.</h2>
-          <p>This line comes from the sample project. Scroll to follow it through the rules engine.</p>
+          <p>This line comes from the sample project<span class="sr-only">: <code>allow delete: if isAdmin() || isSignedIn();</code></span>. Scroll to follow it through the rules engine.</p>
         </div>
 
         <div class="story" id="story">

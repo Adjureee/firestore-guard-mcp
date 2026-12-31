@@ -24,8 +24,7 @@ export const CALLS = {
 const isTooLarge = (content) => new Blob([content]).size > MAX_BYTES;
 
 function auditProject(projectDir, disk) {
-  const rulesFile = `${projectDir}/firestore.rules`;
-  const indexesFile = `${projectDir}/firestore.indexes.json`;
+  const [rulesFile, indexesFile] = Object.keys(disk);
   const rulesReport = auditFirestoreRules(disk[rulesFile], rulesFile);
   const indexesReport = auditFirestoreIndexes(disk[indexesFile], indexesFile);
   const findings = sortFindings([...rulesReport.findings, ...indexesReport.findings]);
