@@ -7,7 +7,6 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BROWSERS = [
-  process.env.BROWSER_PATH,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -34,8 +33,8 @@ export function serve(root, port = 0) {
 
 /** Starts a hidden browser with an empty profile. Closing it removes both. Very tall pictures need `gpu` off. */
 export async function launch({ gpu = false } = {}) {
-  const path = BROWSERS.find((candidate) => candidate && existsSync(candidate));
-  if (!path) throw new Error('No Edge or Chrome found. Set BROWSER_PATH to one.');
+  const path = BROWSERS.find((candidate) => existsSync(candidate));
+  if (!path) throw new Error('No Edge or Chrome found. Add its path to BROWSERS in verify/browser.mjs.');
   const profile = mkdtempSync(join(tmpdir(), 'fg-site-'));
   const child = spawn(path, ['--headless=new', '--mute-audio', '--no-first-run', ...(gpu ? [] : ['--disable-gpu']), '--hide-scrollbars=false', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const endpoint = await new Promise((done, fail) => {
