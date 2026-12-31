@@ -1,5 +1,5 @@
 // Runs the built site in a real browser and compares what it shows with the analyzer.
-// Usage: node verify/site.mjs [name of one check]
+// Usage: node verify/site.mjs [part of the name of a check]...
 //        node verify/site.mjs --serve   opens nothing, only serves the site the way Vercel does
 import { inflateSync } from 'node:zlib';
 import { answer, CALLS, DISK, MAX_BYTES, MAX_CALLS } from '../site/replay.js';
@@ -19,6 +19,25 @@ const engine = (mode, source) =>
 const same = (what, shown, expected) => {
   const [a, b] = [JSON.stringify(shown), JSON.stringify(expected)];
   if (a !== b) throw new Error(`${what}\n    shown    ${a?.slice(0, 700)}\n    expected ${b?.slice(0, 700)}`);
+};
+
+/** Texts that run off the side of the screen. The page clips them, so its width says nothing. */
+const cutTexts = () => {
+  const cut = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const parent = node.parentElement;
+    if (!node.data.trim() || !parent.checkVisibility({ opacityProperty: true }) || parent.closest('.sr-only, .skip, .editor')) continue;
+    let scrolls = false;
+    for (let up = parent; up !== document.body; up = up.parentElement) scrolls ||= /auto|scroll/.test(getComputedStyle(up).overflowX);
+    if (scrolls) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const outside = [...range.getClientRects()].some((box) => box.width && (box.left < -1 || box.right > document.documentElement.clientWidth + 1));
+    if (outside) cut.push(node.data.trim().slice(0, 40));
+  }
+  return cut;
 };
 
 /** What the playground shows right now, read from the page. */
@@ -125,13 +144,14 @@ const CHECKS = {
   async 'every page fits every width without errors'(open) {
     for (const path of ['/', '/privacy', '/no/such/page']) {
       await Promise.all(
-        [[1440, 900], [1101, 800], [961, 800], [861, 800], [768, 1024], [701, 900], [390, 844], [320, 640]].map(async ([width, height]) => {
+        [[1440, 900], [1101, 800], [961, 800], [861, 800], [768, 1024], [701, 900], [390, 844], [360, 740], [320, 640]].map(async ([width, height]) => {
           const page = await open({ width, height, mobile: width < 700, ...STILL }, path);
           same(`${path} overflow at ${width}`, await page.overflow(), 0);
           // The browser itself reports the 404 status of the missing page.
           same(`${path} errors at ${width}`, page.problems.filter((p) => !(path === '/no/such/page' && p.includes('status of 404'))), []);
-          const cut = await page.eval(`[...document.querySelectorAll('.switch button, .presets button, .filter button, .copy, .button')].filter((n) => { const b = n.getBoundingClientRect(); const p = n.parentElement.getBoundingClientRect(); return n.checkVisibility() && (b.right > p.right + 1 || b.left < p.left - 1 || n.scrollWidth > n.clientWidth + 1); }).map((n) => n.textContent.trim())`);
+          const cut = await page.eval(`[...document.querySelectorAll('.switch button, .presets button, .filter button, .copy, .button, .tile, .gate-count')].filter((n) => { const b = n.getBoundingClientRect(); const p = n.parentElement.getBoundingClientRect(); return n.checkVisibility() && (b.right > p.right + 1 || b.left < p.left - 1 || n.scrollWidth > n.clientWidth + 1); }).map((n) => n.textContent.trim())`);
           same(`${path} cut controls at ${width}`, cut, []);
+          same(`${path} cut texts at ${width}`, await page.eval(cutTexts), []);
           await page.close();
         }),
       );
@@ -293,6 +313,8 @@ const CHECKS = {
     const none = ['–', 'Not audited', 'The playground needs JavaScript.', true];
     const page = await open({ ...DESKTOP, noScript: true });
     same('scripts off', await page.eval(state), none);
+    same('controls that do nothing', await page.eval(`[...document.querySelectorAll('button:not([popovertarget]), input, [role=tablist]')].filter((n) => n.checkVisibility()).map((n) => n.textContent.trim() || n.id)`), []);
+    same('panels out of reach', await page.eval(`[...document.querySelectorAll('[role=tabpanel]')].filter((n) => !n.checkVisibility()).map((n) => n.id)`), []);
     await page.send('Emulation.setScriptExecutionDisabled', { value: false });
     await page.send('Network.setBlockedURLs', { urls: ['*guard-browser.js'] });
     await page.send('Page.reload', { ignoreCache: true });
@@ -550,6 +572,7 @@ const CHECKS = {
     const bar = `(() => { const b = document.querySelector('#gate-bar'); return [b.querySelector('[data-ring-score]').textContent, b.querySelector('[data-grade]').textContent, b.dataset.level, document.querySelector('#gate-verdict').textContent, document.querySelector('#gate-code').textContent, [...document.querySelectorAll('[data-gate][aria-pressed=true]')].map((n) => n.dataset.gate).join()]; })()`;
     const count = `document.querySelector('#gate-count').textContent.match(/\\d+/g).map(Number)`;
     const told = `document.querySelector('#gate-status').textContent`;
+    const sendLabel = `document.querySelector('#gate-send').textContent`;
     await Promise.all([DESKTOP, PHONE, { ...DESKTOP, ...STILL }].map(async (view) => {
       const page = await open(view);
       await wait(1200); // The first screen slides into place.
@@ -564,6 +587,7 @@ const CHECKS = {
         await page.click('#gate-send');
         const words = access.stranger ? 'Your request was allowed. You have no account, and you read a document.' : 'Your request was denied. You have no account.';
         same(`${name}: your own request`, await until(page, told, words, 8000), words);
+        same(`${name}: the button says so too`, await page.eval(sendLabel), access.stranger ? 'Allowed' : 'Denied');
         if (view.reducedMotion) continue;
         await wait(2500);
         const [inside, out] = await page.eval(count);
@@ -572,6 +596,23 @@ const CHECKS = {
       }
       clean(page);
     }));
+  },
+
+  async 'a request gets its answer when the scene stops or is out of sight'(open) {
+    const sendLabel = `document.querySelector('#gate-send').textContent`;
+    const page = await open(PHONE);
+    await page.eval(`document.querySelector('#gate-send').click(); document.querySelector('[data-motion]').click()`);
+    same('paused on its way', await until(page, sendLabel, 'Allowed', 1000), 'Allowed');
+    same('its name comes back', await until(page, sendLabel, 'Try to get in', 4000), 'Try to get in');
+    await page.eval(`document.querySelector('[data-motion]').click(); scrollTo({ top: document.querySelector('#gate-send').getBoundingClientRect().top + scrollY - 90, behavior: 'instant' })`);
+    await wait(400);
+    await press(page, '#gate-send');
+    same('out of sight', await until(page, sendLabel, 'Allowed', 1000), 'Allowed');
+    const still = await open({ ...DESKTOP, ...STILL });
+    const [inside] = await still.eval(`document.querySelector('#gate-count').textContent.match(/\\d+/g).map(Number)`);
+    if (!(inside > 0 && inside < 400)) throw new Error(`A still picture says that ${inside} got in`);
+    clean(page);
+    clean(still);
   },
 
   async 'the pause button and a scene out of sight stop all motion'(open) {
@@ -639,6 +680,19 @@ const CHECKS = {
     await page.type('// mine\n');
     await wait(3000);
     same('nothing types over it', await page.eval(value), `// mine\n${texts[2]}`);
+    // Stopping while the fixed findings fly off the list: the panel belongs to the text.
+    await page.click('#repair-play');
+    await until(page, `document.querySelectorAll('.finding.is-fixed').length > 0`, true, 15_000);
+    await wait(700);
+    await press(page, '#repair-play');
+    same('stopped in flight', [await page.eval(value), await page.eval(readPanel)], [texts[1], expectedPanel('rules', texts[1])]);
+    await page.click('#repair-play');
+    await wait(1300);
+    await press(page, '[data-motion]');
+    const held = await page.eval(value);
+    await wait(1500);
+    same('Pause motion stops it', [await page.eval(value), texts.includes(held)], [held, true]);
+    await press(page, '[data-motion]');
     await page.click('#repair-play');
     await wait(400);
     await page.click('[data-preset="hardened"]');
@@ -652,12 +706,12 @@ const CHECKS = {
     await flat.eval(`document.querySelector('.story-steps li:nth-child(3)').scrollIntoView({ behavior: 'instant' })`);
     await wait(300);
     same('on its side: the whole picture, above the steps', await flat.eval(`[document.querySelector('#stage').dataset.step, getComputedStyle(document.querySelector('#stage')).position]`), ['6', 'static']);
-    await Promise.all([DESKTOP, PHONE].map(async (view) => {
+    await Promise.all([DESKTOP, PHONE, { width: 360, height: 740, mobile: true }, { width: 320, height: 640, mobile: true }].map(async (view) => {
       const page = await open({ ...view, ...STILL });
       for (const step of [1, 2, 3, 4, 5, 6, 3]) {
         const at = await page.eval(`(async () => {
           const item = document.querySelector('.story-steps li[data-step="${step}"]'); const words = item.querySelector('h3');
-          const line = innerWidth <= 960 ? 0.665 : 0.525; const stage = document.querySelector('#stage');
+          const line = innerWidth <= 960 ? 0.765 : 0.525; const stage = document.querySelector('#stage');
           scrollBy({ top: item.getBoundingClientRect().top + item.offsetHeight / 2 - innerHeight * line, behavior: 'instant' });
           for (let i = 0; i < 40 && stage.dataset.step !== '${step}'; i += 1) await new Promise((d) => setTimeout(d, 50));
           const [s, w] = [stage.getBoundingClientRect(), words.getBoundingClientRect()];
@@ -665,6 +719,9 @@ const CHECKS = {
           const seen = (n) => n.checkVisibility({ opacityProperty: true });
           return [stage.dataset.step, item.classList.contains('is-now'), apart, w.top > 60 && w.bottom < innerHeight, seen(stage.querySelector('.stage-path')), seen(stage.querySelector('.lanes')), seen(stage.querySelector('.stamp')), seen(stage.querySelector('.stage-score'))];
         })()`);
+        same(`cut texts at step ${step} at ${view.width}`, await page.eval(cutTexts), []);
+        const covered = await page.eval(`(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('.lane.is-weak > p')); const a = range.getBoundingClientRect(); const b = document.querySelector('.stamp').getBoundingClientRect(); return a.right > b.left && a.left < b.right && a.bottom > b.top + 2 && a.top < b.bottom; })()`);
+        same(`the stamp covers the text at ${view.width}`, step >= 5 && covered, false);
         same(`step ${step} at ${view.width}`, at, [String(step), true, true, true, step >= 2, step >= 3, step >= 5, step >= 6]);
       }
       clean(page);
@@ -691,10 +748,10 @@ const CHECKS = {
           same('request', [method, params.name, Object.keys(params.arguments), id], ['tools/call', tool, Object.keys(CALLS[tool]), kind === 'flood' ? 61 : 1]);
         }
       }
-      // A second call takes the place of one that is still on its way.
+      // A second call takes the place of one that is still on its way. The first would have ended last.
       await press(page, '[data-send="flood"]');
       await press(page, '[data-send="one"]');
-      await wait(5000);
+      await wait(view === PHONE ? 9000 : 500);
       same('the last call wins', (await page.eval(shown))[1], '');
       clean(page);
     }));
@@ -778,9 +835,9 @@ if (process.argv[2] === '--serve') {
   console.log(`The site is at ${site.url}. Press Ctrl+C to stop.`);
   await new Promise(() => {});
 }
-const wanted = process.argv[2];
-const chosen = Object.entries(CHECKS).filter(([name]) => !wanted || name.includes(wanted));
-if (chosen.length === 0) throw new Error(`No check is named "${wanted}"`);
+const wanted = process.argv.slice(2);
+const chosen = Object.entries(CHECKS).filter(([name]) => wanted.length === 0 || wanted.some((part) => name.includes(part)));
+if (chosen.length === 0) throw new Error(`No check is named "${wanted.join('" or "')}"`);
 const failures = [];
 const measures = ([name]) => name.includes(' ms ');
 const work = async (browser, queue) => {

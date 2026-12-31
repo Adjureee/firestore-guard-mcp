@@ -103,15 +103,25 @@ function colorCode(target, source, mode) {
 const gateBar = $('#gate-bar');
 const gateCount = $('#gate-count');
 const gateStatus = $('#gate-status');
+const sendButton = $('#gate-send');
+let sendTimer;
 const gateScene = createScene($('#gate-scene'), {
   gate: 0.62,
   onCount: (count) => {
-    gateCount.textContent = `${count.in} let in, ${count.out} turned away`;
+    gateCount.textContent = `Intruders: ${count.in} in, ${count.out} out`;
   },
   onAnswer: (allowed) => {
     gateStatus.textContent = allowed
       ? 'Your request was allowed. You have no account, and you read a document.'
       : 'Your request was denied. You have no account.';
+    // The button says it too: the scene can stand still, or be out of sight on a phone.
+    sendButton.textContent = allowed ? 'Allowed' : 'Denied';
+    sendButton.dataset.level = allowed ? 'F' : 'A';
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => {
+      sendButton.textContent = 'Try to get in';
+      delete sendButton.dataset.level;
+    }, 2500);
   },
 });
 
@@ -119,7 +129,7 @@ function setGate(name) {
   const { summary, findings } = audit('rules', GATES[name]);
   const access = whoGetsIn(findings);
   for (const button of $$('[data-gate]')) button.setAttribute('aria-pressed', String(button.dataset.gate === name));
-  // Shows the match block. The lines around it are the same in all three files.
+  // The match block. The lines around it are the same in all three files.
   const block = GATES[name].split('\n').slice(3, 6).map((line) => line.slice(4)).join('\n');
   colorCode($('#gate-code'), block, 'rules');
   setRing(gateBar, summary.score, summary.grade);
@@ -137,7 +147,7 @@ for (const button of $$('[data-gate]')) {
     gateStatus.textContent = `${$('#gate-verdict').textContent} ${$('[data-grade]', gateBar).textContent}.`;
   });
 }
-$('#gate-send').addEventListener('click', () => gateScene.send());
+sendButton.addEventListener('click', () => gateScene.send());
 $('.hero').addEventListener('click', (event) => {
   // A click on open space sends a request from there.
   if (event.target.closest('a, button, .gate-bar, .command, h1, p')) return;
@@ -150,15 +160,14 @@ const closingScene = createScene($('#closing-scene'), { gate: 0.62 });
 closingScene.setAccess(whoGetsIn(audit('rules', GATES.owner).findings));
 
 const motionButtons = $$('[data-motion]');
-let still = false;
 function setStill(value) {
-  still = value;
   for (const button of motionButtons) button.textContent = value ? 'Play motion' : 'Pause motion';
   document.documentElement.classList.toggle('is-still', value);
   gateScene.setStill(value);
   closingScene.setStill(value);
+  if (value) stopRepair();
 }
-for (const button of motionButtons) button.addEventListener('click', () => setStill(!still));
+for (const button of motionButtons) button.addEventListener('click', () => setStill(button.textContent.startsWith('Pause')));
 
 /* Playground */
 
@@ -455,7 +464,6 @@ function stopRepair() {
   const { text } = repair;
   endRepair('Watch it get fixed');
   repairNote.textContent = 'Stopped. The editor is yours.';
-  if (editor.value === text) return;
   const caret = editor.selectionStart;
   editor.value = text;
   editor.setSelectionRange(caret, caret);
@@ -471,7 +479,7 @@ function addScore() {
   return score;
 }
 
-/** Marks the findings that the edit has fixed, and lets them fly off the list. */
+/** Lets the findings that the edit has fixed fly off the list. */
 async function dismissFixed(text) {
   if (!canMove()) return;
   const left = audit(mode, text).findings.map((finding) => finding.ruleId + finding.matchPath);
@@ -507,14 +515,10 @@ async function typeEdit(run, from, to) {
   const tail = before.slice(at + from.length - end);
   const added = to.slice(start, to.length - end);
   const stride = Math.max(1, Math.ceil(added.length / 85));
-  const editLine = head.split('\n').length;
-  const below = $$('span', marks).filter((mark) => mark.dataset.line > editLine);
+  marks.replaceChildren(); // The lines move while text comes in. The next audit marks them again.
   for (let length = 0; length < added.length; length += stride) {
-    const typedPart = added.slice(0, length);
-    editor.value = head + typedPart + tail;
+    editor.value = head + added.slice(0, length) + tail;
     paint();
-    // The marks below move down with their lines.
-    for (const mark of below) mark.style.setProperty('--line', mark.dataset.line - 1 + typedPart.split('\n').length - 1);
     syncScroll();
     await pause(16);
     if (repair !== run) return;
@@ -574,14 +578,21 @@ function setStep(step) {
   for (let index = 1; index <= 6; index += 1) stage.classList.toggle(`at-${index}`, index <= step);
   for (const item of $$('.story-steps li')) item.classList.toggle('is-now', Number(item.dataset.step) === step);
 }
-const storyObserver = new IntersectionObserver(
-  (entries) => {
-    for (const entry of entries) if (entry.isIntersecting && !flat.matches) setStep(Number(entry.target.dataset.step));
-  },
-  // On a phone the line covers the upper half of the screen.
-  { rootMargin: matchMedia('(max-width: 960px)').matches ? '-66% 0px -33% 0px' : '-52% 0px -47% 0px' },
-);
-for (const item of $$('.story-steps li')) storyObserver.observe(item);
+/** On a phone the line covers the upper half of the screen, so the steps change further down. */
+const narrow = matchMedia('(max-width: 960px)');
+let storyObserver;
+function watchStory() {
+  storyObserver?.disconnect();
+  storyObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) if (entry.isIntersecting && !flat.matches) setStep(Number(entry.target.dataset.step));
+    },
+    { rootMargin: narrow.matches ? '-76% 0px -23% 0px' : '-52% 0px -47% 0px' },
+  );
+  for (const item of $$('.story-steps li')) storyObserver.observe(item);
+}
+watchStory();
+narrow.addEventListener('change', watchStory);
 flat.addEventListener('change', () => flat.matches && setStep(6));
 setStep(flat.matches ? 6 : 1);
 
@@ -594,8 +605,6 @@ const stopNames = stops.map((stop) => stop.dataset.station);
 let tool = 'audit_firestore_rules';
 /** The call that is on its way. A new one takes its place. */
 let call;
-/** Whether the visitor has sent a call. Then the page sends none by itself. */
-let theirCall = false;
 
 function movePacket(index) {
   const dot = $('i', stops[index]).getBoundingClientRect();
@@ -618,11 +627,11 @@ const shorten = (_, value) =>
     ? `${value.trimEnd()} … ${new Blob([value]).size.toLocaleString('en-US')} bytes`
     : value;
 
-async function sendCall(kind, { quick = !canMove() } = {}) {
+async function sendCall(kind, { quick } = {}) {
   const run = {};
   call = run;
   const late = async (ms) => {
-    if (!quick) await pause(ms);
+    if (!quick && canMove()) await pause(ms);
     return call !== run;
   };
   const { args, disk } = kind === 'large' ? oversized(tool) : { args: CALLS[tool] };
@@ -671,16 +680,10 @@ for (const button of $$('[data-call]')) {
   button.addEventListener('click', () => {
     tool = button.dataset.call;
     for (const other of $$('[data-call]')) other.setAttribute('aria-pressed', String(other === button));
-    theirCall = true;
     sendCall('one');
   });
 }
-for (const button of $$('[data-send]')) {
-  button.addEventListener('click', () => {
-    theirCall = true;
-    sendCall(button.dataset.send);
-  });
-}
+for (const button of $$('[data-send]')) button.addEventListener('click', () => sendCall(button.dataset.send));
 new ResizeObserver(() => movePacket(0)).observe(track);
 
 /** Runs a function the first time that an element is well in view. */
@@ -697,7 +700,9 @@ function onFirstSight(node, run) {
 }
 sendCall('one', { quick: true }).then(() => {
   $('#call-status').textContent = '';
-  onFirstSight($('#console'), () => canMove() && !theirCall && sendCall('one'));
+  // Plays it once, unless the visitor has sent a call.
+  const first = call;
+  onFirstSight($('#console'), () => canMove() && call === first && sendCall('one'));
 });
 
 /* Before and after */
