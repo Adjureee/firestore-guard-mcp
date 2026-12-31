@@ -17,16 +17,19 @@ const BROWSERS = [
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.xml': 'application/xml', '.txt': 'text/plain' };
 /** Serves a folder the way vercel.json asks: clean URLs, no trailing slash, 404.html for the rest. */
-export function serve(root) {
+export function serve(root, port = 0) {
   root = root instanceof URL ? fileURLToPath(root) : resolve(root);
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path = '/malformed-address';
+    try {
+      path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    } catch {}
     const file = [path, `${path}.html`, join(path, 'index.html')].map((p) => resolve(root, `.${p}`.replaceAll('\\', '/')))
       .find((f) => (f + sep).startsWith(root + sep) && existsSync(f) && statSync(f).isFile());
     res.writeHead(file ? 200 : 404, { 'content-type': TYPES[extname(file ?? '404.html')] ?? 'application/octet-stream' });
     res.end(readFileSync(file ?? join(root, '404.html')));
   });
-  return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
+  return new Promise((done) => server.listen(port, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
 }
 
 /** Starts a hidden browser with an empty profile. Closing it removes both. */
