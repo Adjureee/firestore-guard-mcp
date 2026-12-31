@@ -66,7 +66,7 @@ describe('formatSarif', () => {
     expect(log).toMatchObject({
       $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
       version: '2.1.0',
-      runs: [{ tool: { driver: { name: 'firestore-guard-mcp', semanticVersion: '1.0.0' } } }],
+      runs: [{ tool: { driver: { name: 'firestore-guard-mcp', semanticVersion: '2.0.0' } } }],
     });
   });
 
