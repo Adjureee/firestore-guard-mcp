@@ -35,8 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Audit a sample project that has a critical finding
-        working-directory: tests/fixtures/saas-app
+        # Outside the checkout, because inside it npx takes this repository for the installed package.
         run: |
+          cp -r tests/fixtures/saas-app "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
           status=0
           npx -y firestore-guard-mcp@2 audit . --format sarif --fail-on high > firestore-guard.sarif || status=$?
           test "$status" -eq 1
