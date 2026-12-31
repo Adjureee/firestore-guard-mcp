@@ -22,9 +22,10 @@ A single overlooked line in `firestore.rules` can expose an entire database or l
 `firestore-guard-mcp` gives you:
 
 - **Instant offline static analysis** — no Java runtime, no Firebase Emulator, no network calls.
-- **Helper function expansion** — resolves custom `function isSignedIn()` / `isOwner()` helpers inside `firestore.rules` instead of doing naive regex matching.
+- **Helper function expansion** — expands `isSignedIn()` / `isOwner(userId)` helpers with the arguments of each call, including `let` bindings and helpers scoped to a `match` block.
+- **Branch-by-branch checks** — `isAdmin() || isSignedIn()` lets every signed-in user in, so the weak branch is reported even when a strong one sits next to it.
 - **Native MCP Server (stdio)** — plug directly into **Claude Desktop**, **Claude Code**, **Cursor**, or any MCP host so your AI assistant can audit and harden rules automatically.
-- **CI-ready CLI** — deterministic `0–100` security score (`A`–`F`), `--json` output, and `--fail-on <severity>` exit codes.
+- **CI-ready CLI** — deterministic `0–100` security score (`A`–`F`), JSON and SARIF v2.1.0 output, and `--fail-on <severity>` exit codes.
 - **Zero bloat** — only 2 runtime dependencies (`@modelcontextprotocol/sdk` and `zod`).
 
 ---
@@ -93,6 +94,29 @@ node ./dist/cli/index.js indexes ./firestore.indexes.json
 node ./dist/cli/index.js audit . --fail-on high --json
 ```
 
+**Show findings in GitHub code scanning and on pull requests** with SARIF output:
+
+```yaml
+name: Firestore rules
+on: [push, pull_request]
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v6
+      # Build firestore-guard-mcp here as in step 1, then:
+      - run: node /path/to/firestore-guard-mcp/dist/cli/index.js audit . --format sarif --fail-on high > firestore-guard.sarif
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: firestore-guard.sarif
+```
+
+Run it from the repository root, because GitHub matches file paths against that folder. Index findings have no line number, so they appear on line 1.
+
 #### CLI Reference
 
 | Command / Flag | Description |
@@ -101,7 +125,8 @@ node ./dist/cli/index.js audit . --fail-on high --json
 | `rules <file>` | Audit a specific `firestore.rules` file |
 | `indexes <file>` | Audit a specific `firestore.indexes.json` file |
 | `serve` / `--mcp` | Start the MCP server on stdio (also the default when run with no arguments) |
-| `--json` | Emit structured JSON report instead of formatted text |
+| `--format <type>` | Output format: `text` (default), `json`, or `sarif` (SARIF v2.1.0) |
+| `--json` | Same as `--format json` |
 | `--fail-on <level>` | Exit with code `1` if findings reach `critical`, `high`, `medium`, `low`, or `info` |
 | `--rules <file>` | Override rules file path when running `audit` |
 | `--indexes <file>` | Override indexes file path when running `audit` |
@@ -119,6 +144,12 @@ node ./dist/cli/index.js audit . --fail-on high --json
 | `audit_firestore_rules` | `rulesContent?`, `filePath?` | Audit raw rules text or a local `firestore.rules` file |
 | `audit_firestore_indexes` | `indexesContent?`, `filePath?` | Audit raw JSON or a local `firestore.indexes.json` file |
 | `audit_firestore_project` | `projectDir?`, `rulesPath?`, `indexesPath?` | Auto-discover via `firebase.json` and audit the full project |
+
+It also has one MCP prompt:
+
+| MCP Prompt | Arguments | Purpose |
+| :--- | :--- | :--- |
+| `harden_firestore_rules` | `projectDir?` | Guides the assistant to audit the project, fix findings by severity, and audit again until the score is 100/100, without suppressing findings on its own |
 
 #### Claude Code
 
@@ -155,6 +186,7 @@ import {
   auditFirestoreIndexes,
   auditFirestoreProject,
   formatReport,
+  formatSarif,
 } from 'firestore-guard-mcp';
 
 const rulesReport = auditFirestoreRules(rulesSource, 'firestore.rules');
@@ -162,6 +194,7 @@ console.log(formatReport(rulesReport));
 
 const indexesReport = auditFirestoreIndexes(indexesJson, 'firestore.indexes.json');
 const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' });
+const sarif = formatSarif(projectReport, './my-firebase-app'); // paths relative to this folder
 ```
 
 ---
@@ -172,20 +205,42 @@ const projectReport = auditFirestoreProject({ projectDir: './my-firebase-app' })
 
 | Rule ID | Severity | What It Catches |
 | :--- | :--- | :--- |
-| `FS-RULE-001` | **Critical** | Unrestricted public access (`if true` or missing `if` condition) |
+| `FS-RULE-001` | **Critical** | Unrestricted public access (`if true`, an always-true `\|\|` branch, or missing `if` condition) |
 | `FS-RULE-002` | **Critical** | Overly permissive recursive wildcard (`match /{document=**}`) |
 | `FS-RULE-003` | **High** | Missing or legacy `rules_version` (not `'2'`) |
-| `FS-RULE-004` | **High** | Broad authenticated write (`request.auth != null` without ownership/role check) |
+| `FS-RULE-004` | **High** | Broad authenticated write (`request.auth != null` without ownership/role check, even behind a stronger `\|\|` branch) |
 | `FS-RULE-005` | **High** | `request.auth.token.email` checked without `request.auth.token.email_verified` |
 | `FS-RULE-006` | **High** | `create` vs. `update` validation bypass (validated on create, unvalidated on update) |
 | `FS-RULE-007` | **High** | Privilege escalation via user-supplied `request.resource.data` or unprotected sensitive fields (`role`, `isAdmin`, `permissions`, etc.) |
 | `FS-RULE-008` | **Medium** | `hasOnly()` / `diff()` field restrictions without an identity/ownership check |
-| `FS-RULE-009` | **Medium** | Broad read/list access on sensitive collections (`users`, `orders`, `payments`, `admin`, `private`, etc.) |
+| `FS-RULE-009` | **Medium** | Broad read/list access on sensitive collections (`users`, `orders`, `payments`, `admin`, `private`, etc.), or on any collection where a sign-in-only `\|\|` branch bypasses an ownership/role check |
 | `FS-RULE-010` | **Medium** | Missing data type (`is string`, `is int`, etc.) or `.size()` bounds on writes |
 | `FS-RULE-011` | **Medium** | Temporary or expired test-mode time-bomb rules (`request.time < timestamp.date(...)`) |
 | `FS-RULE-012` | **Low** | High `get()`/`exists()` lookup count (>2 per rule) or lookups inside `read`/`list` rules |
 | `FS-RULE-013` | **Low** | Coarse-grained `allow write` instead of explicit `create`, `update`, `delete` |
 | `FS-RULE-014` | **Info** | Empty rules file or missing `service cloud.firestore` match blocks |
+| `FS-RULE-015` | **High** | Spoofable owner on `create`: a signed-in user can create a document in a user-owned collection without `request.resource.data.<ownerField> == request.auth.uid` or a `{userId}` path check |
+| `FS-RULE-016` | **High** | Rule could not be fully analyzed (malformed, recursive, or nested too deeply), so it is reported instead of passed |
+
+A collection counts as user-owned when its path has a wildcard such as `{userId}`, when its rules use an owner field such as `ownerId`, or when it has a common name such as `posts` or `orders`.
+
+#### Suppressing a finding
+
+Put a comment on the line right above the statement and name the rule IDs. Text after the IDs is free for a reason:
+
+```
+// firestore-guard-disable-next-line FS-RULE-001 public landing page content
+allow read: if true;
+
+// firestore-guard-disable-next-line FS-RULE-010, FS-RULE-013
+allow write: if isAdmin();
+```
+
+Above a `match` line, the comment covers the `allow` statements directly inside that block, but not nested blocks. A comment without a rule ID does nothing.
+
+#### What it does not check
+
+A score of 100 means no known pattern matched, not that the rules are safe. For example, writes that need no sign-in but have some other condition are not reported as public access. Test your rules in the Firebase Emulator too.
 
 ### Firestore Indexes (`firestore.indexes.json`)
 
