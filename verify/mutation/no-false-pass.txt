@@ -1,31 +1,23 @@
 $ npx vitest run tests/rules-properties.test.ts -t no-false-pass
 mutate no-false-pass
-files src/analyzers/conditions.ts, src/analyzers/rules-analyzer.ts
-planted 20 of 2282 possible edits (sampled, seed 1, at most 20).
-killed    2. The check failed on a planted defect.
-survived  18. The check passed with the defect in place.
+files src/analyzers/conditions.ts (lines 507 to 562)
+planted 24 of 57 possible edits (sampled, seed 1, at most 24).
+killed    14. The check failed on a planted defect.
+survived  10. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     2 of 20 caught of the defects that ran, 10%.
+score     14 of 24 caught of the defects that ran, 58.3%.
 
 survivors. Each is a defect the check did not notice.
-  src/analyzers/conditions.ts:82  word: 'iss' becomes 'email_verified'
-  src/analyzers/conditions.ts:278  logic: && becomes ||
-  src/analyzers/conditions.ts:289  number: 1 becomes 0
-  src/analyzers/conditions.ts:349  word: 'test' becomes 'firebase'
-  src/analyzers/conditions.ts:351  word: 'and' becomes 'name'
-  src/analyzers/conditions.ts:391  condition: question === -1 becomes true
-  src/analyzers/conditions.ts:393  number: 1 becomes 0
-  src/analyzers/rules-analyzer.ts:94  word: 'ownerId' becomes 'accounts'
-  src/analyzers/rules-analyzer.ts:114  condition: inSingle becomes true
-  src/analyzers/rules-analyzer.ts:262  operand: delete closeBrace === undefined ||
-  src/analyzers/rules-analyzer.ts:591  condition: findWay(ways, Check.EMAIL, Check.EMAIL_VERIFIED) !== undefined becomes true
-  src/analyzers/rules-analyzer.ts:672  condition: !unconditional && allow.operations.some((op) => op === 'create' || op === 'update' || op ===... becomes true
-  src/analyzers/rules-analyzer.ts:674  word: 'write' becomes 'user'
-  src/analyzers/rules-analyzer.ts:737  word: 'rules' becomes 'orders'
-  src/analyzers/rules-analyzer.ts:777  word: 'low' becomes 'user'
-  src/analyzers/rules-analyzer.ts:791  condition: createExpanded && updateExpanded becomes true
-  src/analyzers/rules-analyzer.ts:794  condition: createValidates && !updateValidates becomes false
-  src/analyzers/rules-analyzer.ts:822  word: 'rules' becomes 'profiles'
+  src/analyzers/conditions.ts:516  word: 'whenFalse' becomes 'test'
+  src/analyzers/conditions.ts:516  word: 'whenFalse' becomes 'not'
+  src/analyzers/conditions.ts:516  word: 'whenFalse' becomes 'or'
+  src/analyzers/conditions.ts:518  condition: known becomes false
+  src/analyzers/conditions.ts:540  condition: budget.remainingWork < 0 becomes false
+  src/analyzers/conditions.ts:546  condition: existing !== undefined && existing.length <= leftText.length becomes false
+  src/analyzers/conditions.ts:546  operand: delete && existing.length <= leftText.length
+  src/analyzers/conditions.ts:557  number: 1 becomes 0
+  src/analyzers/conditions.ts:557  arithmetic: - becomes +
+  src/analyzers/conditions.ts:558  operand: delete && !(checks & Check.IDENTITY)
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -35,23 +27,27 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  survived  src/analyzers/conditions.ts:82  word: 'iss' becomes 'email_verified'
-  survived  src/analyzers/conditions.ts:278  logic: && becomes ||
-  survived  src/analyzers/conditions.ts:289  number: 1 becomes 0
-  survived  src/analyzers/conditions.ts:349  word: 'test' becomes 'firebase'
-  survived  src/analyzers/conditions.ts:351  word: 'and' becomes 'name'
-  survived  src/analyzers/conditions.ts:391  condition: question === -1 becomes true
-  survived  src/analyzers/conditions.ts:393  number: 1 becomes 0
-  killed    src/analyzers/conditions.ts:407  condition: !(isOp(from, '(') && brackets.get(from) === to - 1) becomes true. exit 1
-  killed    src/analyzers/conditions.ts:602  compare: !== becomes ===. exit 1
-  survived  src/analyzers/rules-analyzer.ts:94  word: 'ownerId' becomes 'accounts'
-  survived  src/analyzers/rules-analyzer.ts:114  condition: inSingle becomes true
-  survived  src/analyzers/rules-analyzer.ts:262  operand: delete closeBrace === undefined ||
-  survived  src/analyzers/rules-analyzer.ts:591  condition: findWay(ways, Check.EMAIL, Check.EMAIL_VERIFIED) !== undefined becomes true
-  survived  src/analyzers/rules-analyzer.ts:672  condition: !unconditional && allow.operations.some((op) => op === 'create' || op === 'update' || op ===... becomes true
-  survived  src/analyzers/rules-analyzer.ts:674  word: 'write' becomes 'user'
-  survived  src/analyzers/rules-analyzer.ts:737  word: 'rules' becomes 'orders'
-  survived  src/analyzers/rules-analyzer.ts:777  word: 'low' becomes 'user'
-  survived  src/analyzers/rules-analyzer.ts:791  condition: createExpanded && updateExpanded becomes true
-  survived  src/analyzers/rules-analyzer.ts:794  condition: createValidates && !updateValidates becomes false
-  survived  src/analyzers/rules-analyzer.ts:822  word: 'rules' becomes 'profiles'
+  killed    src/analyzers/conditions.ts:509  word: 'constant' becomes 'whenFalse'. exit 1
+  killed    src/analyzers/conditions.ts:509  word: 'constant' becomes 'or'. exit 1
+  killed    src/analyzers/conditions.ts:511  word: 'test' becomes 'constant'. exit 1
+  killed    src/analyzers/conditions.ts:511  word: 'test' becomes 'not'. exit 1
+  killed    src/analyzers/conditions.ts:511  word: 'test' becomes 'or'. exit 1
+  killed    src/analyzers/conditions.ts:513  word: 'not' becomes 'constant'. exit 1
+  killed    src/analyzers/conditions.ts:513  word: 'not' becomes 'test'. exit 1
+  killed    src/analyzers/conditions.ts:513  word: 'not' becomes 'or'. exit 1
+  survived  src/analyzers/conditions.ts:516  word: 'whenFalse' becomes 'test'
+  survived  src/analyzers/conditions.ts:516  word: 'whenFalse' becomes 'not'
+  survived  src/analyzers/conditions.ts:516  word: 'whenFalse' becomes 'or'
+  killed    src/analyzers/conditions.ts:518  condition: known becomes true. exit 1
+  survived  src/analyzers/conditions.ts:518  condition: known becomes false
+  killed    src/analyzers/conditions.ts:521  word: 'or' becomes 'constant'. exit 1
+  killed    src/analyzers/conditions.ts:521  word: 'or' becomes 'whenTrue'. exit 1
+  killed    src/analyzers/conditions.ts:521  word: 'or' becomes 'whenFalse'. exit 1
+  killed    src/analyzers/conditions.ts:539  arithmetic: * becomes /. exit 1
+  survived  src/analyzers/conditions.ts:540  condition: budget.remainingWork < 0 becomes false
+  survived  src/analyzers/conditions.ts:546  condition: existing !== undefined && existing.length <= leftText.length becomes false
+  survived  src/analyzers/conditions.ts:546  operand: delete && existing.length <= leftText.length
+  killed    src/analyzers/conditions.ts:546  compare: !== becomes ===. exit 1
+  survived  src/analyzers/conditions.ts:557  number: 1 becomes 0
+  survived  src/analyzers/conditions.ts:557  arithmetic: - becomes +
+  survived  src/analyzers/conditions.ts:558  operand: delete && !(checks & Check.IDENTITY)
