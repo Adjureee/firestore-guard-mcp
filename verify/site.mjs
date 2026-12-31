@@ -45,18 +45,21 @@ const readPanel = () => {
 };
 
 const plain = (text) => text.replace(/`([^`]+)`/g, '$1');
+const NO_COUNTS = Object.fromEntries(SEVERITIES.map((severity) => [severity, '–']));
 /** What the playground has to show for this input, from the analyzer. */
 function expectedPanel(mode, source) {
-  const { summary, findings } = engine(mode, source);
+  const { summary, findings: found } = engine(mode, source);
+  const findings = source.trim() ? found : [];
+  const scored = source.trim() && !found.some(({ ruleId }) => ruleId === 'FS-RULE-014' || ruleId === 'FS-IDX-001');
   const marks = {};
   for (const { line, severity } of findings) if (line !== undefined) marks[line] ??= `sev-${severity}`;
   const lines = source.split('\n').length;
   return {
-    state: 'ready',
-    level: summary.grade,
-    grade: `Grade ${summary.grade}`,
-    counts: Object.fromEntries(SEVERITIES.map((severity) => [severity, String(summary.counts[severity])])),
-    arc: summary.score,
+    state: scored ? 'ready' : 'refused',
+    level: scored ? summary.grade : null,
+    grade: scored ? `Grade ${summary.grade}` : 'Not audited',
+    counts: scored ? Object.fromEntries(SEVERITIES.map((severity) => [severity, String(summary.counts[severity])])) : NO_COUNTS,
+    arc: scored ? summary.score : 0,
     lines: `${lines} line${lines === 1 ? '' : 's'}`,
     cards: findings.map((finding) => ({
       ruleId: finding.ruleId,
@@ -116,6 +119,8 @@ const CHECKS = {
           same(`${path} overflow at ${width}`, await page.overflow(), 0);
           // The browser itself reports the 404 status of the missing page.
           same(`${path} errors at ${width}`, page.problems.filter((p) => !(path === '/no/such/page' && p.includes('status of 404'))), []);
+          const cut = await page.eval(`[...document.querySelectorAll('.switch button, .presets button, .filter button, .copy, .button')].filter((n) => { const b = n.getBoundingClientRect(); const p = n.parentElement.getBoundingClientRect(); return n.checkVisibility() && (b.right > p.right + 1 || b.left < p.left - 1 || n.scrollWidth > n.clientWidth + 1); }).map((n) => n.textContent.trim())`);
+          same(`${path} cut controls at ${width}`, cut, []);
           await page.close();
         }),
       );
@@ -144,6 +149,7 @@ const CHECKS = {
     let seed = 7;
     const random = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) >> 8) % n;
     const names = Object.keys(PRESETS);
+    let scored = 0;
     for (let round = 0; round < 60; round += 1) {
       const { mode, content } = PRESETS[names[round % names.length]];
       const lines = content.split('\n');
@@ -155,8 +161,11 @@ const CHECKS = {
       const text = round === 0 ? '' : lines.join('\n');
       if ((await page.eval(`document.querySelector('[data-mode][aria-pressed=true]').dataset.mode`)) !== mode) await press(page, `[data-mode="${mode}"]`);
       await put(page, text);
-      same(`round ${round}`, await page.eval(readPanel), expectedPanel(mode, text));
+      const expected = expectedPanel(mode, text);
+      same(`round ${round}`, await page.eval(readPanel), expected);
+      if (expected.state === 'ready') scored += 1;
     }
+    if (scored < 30) throw new Error(`Only ${scored} of 60 edited texts got a score`);
     same('no preset stays pressed', await page.eval(`document.querySelectorAll('[data-preset][aria-pressed=true]').length`), 0);
     clean(page);
   },
@@ -175,6 +184,85 @@ const CHECKS = {
     const selected = `(() => { const e = document.querySelector('#pg-editor'); return e.value.slice(e.selectionStart, e.selectionEnd).trim(); })()`;
     same('selected line', await until(page, selected, cards[0].code), cards[0].code);
     clean(page);
+  },
+
+  async 'text the analyzer cannot read gets no grade'(open) {
+    const page = await open({ ...DESKTOP, ...STILL });
+    const cut = PRESETS.vulnerable.content.trimEnd().slice(0, -5);
+    const samples = {
+      rules: ['', ' \n\t', 'hello this is not a rules file', 'allow read, write: if true;', cut, '{"rules":{".read":true,".write":true}}', `rules_version = '2';\nservice firebase.storage { match /b/{b}/o { allow read: if true; } }`],
+      indexes: ['', 'hello', '[]', '{"indexes": ['],
+    };
+    for (const [mode, texts] of Object.entries(samples)) {
+      if (mode === 'indexes') await press(page, '[data-mode="indexes"]');
+      for (const text of texts) {
+        await press(page, `[data-preset="${mode === 'rules' ? 'hardened' : 'redundant'}"]`);
+        await put(page, text);
+        const panel = await page.eval(readPanel);
+        same(JSON.stringify(text.slice(0, 50)), [panel.state, panel.grade, panel.level, panel.arc, await page.eval(score)], ['refused', 'Not audited', null, 0, '–']);
+        same('cards', panel, expectedPanel(mode, text));
+        const said = `Not audited: ${text.trim() ? `this is not a complete ${FILES[mode]} file` : 'nothing here yet'}.`;
+        same('told', await page.eval(`document.querySelector('#pg-findings strong').textContent`), said);
+      }
+    }
+    clean(page);
+  },
+
+  async 'an example never destroys what the visitor typed'(open) {
+    const page = await open({ ...DESKTOP, ...STILL });
+    const value = `document.querySelector('#pg-editor').value`;
+    const offered = `!document.querySelector('#pg-own').hidden`;
+    same('nothing typed yet', await page.eval(offered), false);
+    await put(page, BEFORE);
+    for (const selector of ['[data-preset="hardened"]', '[data-open-sample="after"]', '#pg-clear']) {
+      await page.click(selector);
+      same(`${selector} replaces it`, [(await page.eval(value)) === BEFORE, await page.eval(offered)], [false, true]);
+      await page.click('#pg-own');
+      same(`${selector} restored`, [await page.eval(value), await page.eval(offered)], [BEFORE, false]);
+      same('audited again', await page.eval(readPanel), expectedPanel('rules', BEFORE));
+    }
+    await press(page, '[data-mode="indexes"]');
+    same('not offered for the other file', await page.eval(offered), false);
+    clean(page);
+  },
+
+  async 'on a phone the score stays in view and the comparison wraps'(open) {
+    const page = await open({ ...PHONE, ...STILL });
+    const seen = `(() => { const b = document.querySelector('#pg-results .readout').getBoundingClientRect(); const h = document.querySelector('.site-header').getBoundingClientRect(); return b.top >= h.bottom - 1 && b.bottom < 260; })()`;
+    for (const target of ['.editor', '.finding:nth-child(2)']) {
+      await page.eval(`scrollTo({ top: document.querySelector('${target}').getBoundingClientRect().top + scrollY - 220, behavior: 'instant' })`);
+      same(`score beside ${target}`, await until(page, seen, true), true);
+    }
+    same('comparison', await page.eval(`[...document.querySelectorAll('.diff-code')].map((n) => n.scrollWidth - n.clientWidth)`), [0, 0]);
+    clean(page);
+  },
+
+  async 'cut text fades only while there is more below'(open) {
+    const page = await open(PHONE);
+    const fades = await page.eval(`(async () => {
+      const out = [];
+      for (const box of document.querySelectorAll('.terminal, .code-block pre, .findings')) {
+        if (!box.checkVisibility()) continue;
+        const shade = async (top) => { box.scrollTop = top; await new Promise((done) => setTimeout(done, 150)); return getComputedStyle(box, '::after').opacity; };
+        out.push([box.id, box.scrollHeight > box.clientHeight + 1, await shade(0), await shade(1e6)]);
+      }
+      return out;
+    })()`);
+    same('boxes that scroll', fades.filter(([, scrolls]) => scrolls).length > 2, true);
+    for (const [id, scrolls, top, end] of fades) same(id, [top, end], [scrolls ? '1' : '0', '0']);
+    clean(page);
+  },
+
+  async 'without its script the page claims no result'(open) {
+    const state = `[document.querySelector('#pg-results [data-ring-score]').textContent, document.querySelector('#pg-results [data-grade]').textContent, document.querySelector('#pg-findings strong').textContent, [...document.querySelectorAll('#pg-results [data-count]')].every((n) => n.textContent === '–')]`;
+    const none = ['–', 'Not audited', 'The playground needs JavaScript.', true];
+    const page = await open({ ...DESKTOP, noScript: true });
+    same('scripts off', await page.eval(state), none);
+    await page.send('Emulation.setScriptExecutionDisabled', { value: false });
+    await page.send('Network.setBlockedURLs', { urls: ['*guard-browser.js'] });
+    await page.send('Page.reload', { ignoreCache: true });
+    await wait(1500);
+    same('analyzer did not load', await page.eval(state), none);
   },
 
   async 'each file keeps its own draft'(open) {
@@ -200,10 +288,11 @@ const CHECKS = {
           const at = numbers.data.split('\\n').slice(0, mark.dataset.line - 1).join('\\n').length + (mark.dataset.line > 1 ? 1 : 0);
           const range = document.createRange(); range.setStart(numbers, at); range.setEnd(numbers, at + mark.dataset.line.length);
           const [a, b] = [range.getBoundingClientRect(), mark.getBoundingClientRect()];
-          return [range.toString() === mark.dataset.line, Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3];
+          const line = document.querySelectorAll('.underline')[0] && [...document.querySelectorAll('.underline')].find((n) => n.style.getPropertyValue('--line') === mark.dataset.line)?.getBoundingClientRect();
+          return [Boolean(line) && line.bottom <= b.bottom + 1 && line.top > b.top + b.height / 2 && line.width > 40, range.toString() === mark.dataset.line, Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3];
         });
         const type = (node) => { const s = getComputedStyle(node); return [s.fontFamily, s.fontSize, s.lineHeight, s.paddingTop, s.paddingLeft, s.letterSpacing, s.tabSize].join(); };
-        return [rows.length > 3, rows.flat().every(Boolean), type(editor) === type(colors)];
+        return [rows.length === 3, rows.flat().every(Boolean), type(editor) === type(colors)];
       })()`;
       await put(page, `${PRESETS.vulnerable.content}\n${'// padding\n'.repeat(60)}`); // Long enough to scroll.
       same('at the top', await page.eval(off), [true, true, true]);
@@ -234,7 +323,7 @@ const CHECKS = {
     const refused = async (what) => {
       const panel = await page.eval(readPanel);
       same(what, { ...panel, lines: null }, {
-        state: 'refused', level: null, grade: 'Not audited', counts: Object.fromEntries(SEVERITIES.map((severity) => [severity, '–'])), arc: 0, lines: null, cards: [], marks: {},
+        state: 'refused', level: null, grade: 'Not audited', counts: NO_COUNTS, arc: 0, lines: null, cards: [], marks: {},
       });
       same(`${what} number`, await page.eval(score), '–');
     };
@@ -379,7 +468,7 @@ const CHECKS = {
     const bare = await open390({ noScript: true });
     await bare.click('.nav-toggle');
     same('opens without the script', await bare.eval(isOpen), true);
-    same('content without the script', await bare.eval(`[document.querySelectorAll('.will-reveal').length, [...document.querySelectorAll('#coverage tbody tr')].filter((row) => row.getClientRects().length).length, document.querySelector('noscript, .noscript') !== null]`), [0, 25, true]);
+    same('content without the script', await bare.eval(`[document.querySelectorAll('.will-reveal').length, [...document.querySelectorAll('#coverage tbody tr')].filter((row) => row.getClientRects().length).length, document.querySelector('#pg-findings strong').checkVisibility()]`), [0, 25, true]);
   },
 
   async 'scrolling reveals everything, and reduced motion holds still'(open) {
@@ -412,8 +501,9 @@ const CHECKS = {
   },
 
   async 'text contrast is at least 4.5 to 1'(open) {
-    for (const [view, path] of [[DESKTOP, '/'], [PHONE, '/'], [DESKTOP, '/privacy'], [PHONE, '/404']]) {
+    for (const [view, path, rules] of [[DESKTOP, '/'], [PHONE, '/'], [DESKTOP, '/', 'allow read: if true;'], [DESKTOP, '/privacy'], [PHONE, '/404']]) {
       const page = await open({ ...view, ...STILL }, path);
+      if (rules) await put(page, rules);
       await page.eval(`document.querySelectorAll('[role=tabpanel][hidden]').forEach((n) => { n.hidden = false; }); document.querySelectorAll('details').forEach((n) => { n.open = true; })`);
       const texts = await page.eval(`(() => {
         const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -425,19 +515,21 @@ const CHECKS = {
           if (!box || box.width < 2 || box.right < 0 || box.left > innerWidth) continue;
           // Skips what a scrolling box clips away.
           let clipped = false;
-          for (let up = parent; up; up = up.parentElement) { if (getComputedStyle(up).overflow !== 'visible') { const c = up.getBoundingClientRect(); if (box.top > c.bottom - 2 || box.bottom < c.top + 2 || box.left > c.right - 2) clipped = true; } }
+          for (let up = parent; up; up = up.parentElement) { if (getComputedStyle(up).clipPath !== 'none') clipped = true; if (getComputedStyle(up).overflow !== 'visible') { const c = up.getBoundingClientRect(); if (box.top > c.bottom - 2 || box.bottom < c.top + 2 || box.left > c.right - 2) clipped = true; } }
           if (clipped) continue;
           const style = getComputedStyle(parent);
-          out.push({ text: node.data.trim().slice(0, 40), color: rgba(parent.closest('svg') ? style.fill : style.color), box: [box.left, box.top + scrollY, box.right, box.bottom + scrollY] });
+          if (style.visibility === 'hidden') continue;
+          let faded = false; for (let up = parent; up; up = up.parentElement) if (getComputedStyle(up).opacity !== '1') faded = true;
+          out.push({ faded, text: node.data.trim().slice(0, 40), color: rgba(parent.closest('svg') ? style.fill : style.color), box: [box.left, box.top + scrollY, box.right, box.bottom + scrollY] });
         }
         return out;
       })()`);
-      await page.eval(`document.head.append(Object.assign(document.createElement('style'), { textContent: '* { color: transparent !important; text-decoration-color: transparent !important; text-shadow: none !important } svg text { fill: transparent !important } .site-header { position: static !important }' }))`);
+      await page.eval(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.underline { visibility: hidden } * { color: transparent !important; text-decoration-color: transparent !important; text-shadow: none !important } svg text { fill: transparent !important } .site-header { position: static !important }' }))`);
       const { cssContentSize } = await page.send('Page.getLayoutMetrics');
       const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { ...cssContentSize, scale: 1 } });
       const at = pixels(Buffer.from(data, 'base64'));
       const weak = [];
-      for (const { text, color, box } of texts) {
+      for (const { faded, text, color, box } of texts) {
         const behind = [];
         for (let y = Math.max(0, Math.ceil(box[1])); y < Math.min(cssContentSize.height, box[3]); y += 2) {
           for (let x = Math.max(0, Math.ceil(box[0])); x < Math.min(view.width, box[2]); x += 3) behind.push(luminance(at(x, y)));
@@ -445,7 +537,7 @@ const CHECKS = {
         behind.sort((a, b) => a - b);
         const ink = luminance(color);
         const worst = Math.min(ratio(ink, behind[Math.floor(behind.length * 0.05)]), ratio(ink, behind[Math.floor(behind.length * 0.95)]));
-        if (!(worst >= 4.5) || color[3] !== 255) weak.push([text, Number(worst.toFixed(2))]);
+        if (!(worst >= 4.5) || color[3] !== 255 || faded) weak.push([text, Number(worst.toFixed(2))]);
       }
       if (texts.length < 10) throw new Error(`Only ${texts.length} texts measured`);
       same(`${path} at ${view.width}, ${texts.length} texts`, weak, []);
