@@ -1995,7 +1995,7 @@ textarea,
 }
 
 /* Motion: a short entrance, a sweep over the hero card, and dots that move along the wires. */
-@media (prefers-reduced-motion: no-preference) {
+@media screen and (prefers-reduced-motion: no-preference) {
   .will-reveal {
     opacity: 0;
     transform: translateY(28px);
