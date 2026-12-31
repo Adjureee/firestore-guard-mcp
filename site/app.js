@@ -37,23 +37,29 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const ringTimers = new WeakMap();
 
+/** Shows a score, or an empty ring when there is no score to show. */
 function setRing(root, score, grade) {
   const arc = $('[data-ring-arc]', root);
   const number = $('[data-ring-score]', root);
-  const pill = $('[data-grade]', root);
   arc.style.strokeDasharray = RING_LENGTH;
-  arc.style.strokeDashoffset = RING_LENGTH * (1 - score / 100);
-  root.dataset.level = grade;
-  if (pill) pill.textContent = `Grade ${grade}`;
-
+  arc.style.strokeDashoffset = RING_LENGTH * (1 - (score ?? 0) / 100);
+  $('[data-grade]', root).textContent = grade ? `Grade ${grade}` : 'Not audited';
   cancelAnimationFrame(ringTimers.get(root));
+  if (score === undefined) {
+    delete root.dataset.level;
+    number.textContent = '–';
+    return;
+  }
+
+  root.dataset.level = grade;
   const from = Number(number.textContent) || 0;
   if (reducedMotion.matches || document.hidden || from === score) {
     number.textContent = score;
     return;
   }
-  const started = performance.now();
+  let started;
   const step = (now) => {
+    started ??= now; // The first frame can carry a time from before this call.
     const progress = Math.min(1, (now - started) / 600);
     number.textContent = Math.round(from + (score - from) * (1 - (1 - progress) ** 3));
     if (progress < 1) ringTimers.set(root, requestAnimationFrame(step));
@@ -170,52 +176,56 @@ function syncScroll() {
   gutter.style.transform = `translateY(${-editor.scrollTop}px)`;
 }
 
-function showTooLarge(bytes) {
+function showCounts(counts) {
+  for (const severity of SEVERITIES) {
+    const count = $(`[data-count="${severity}"]`, panel);
+    count.textContent = counts?.[severity] ?? '–';
+    count.parentElement.classList.toggle('is-lit', counts?.[severity] > 0);
+  }
+}
+
+/** Clears the last result, so that an old score is never read as the score of this text. */
+function showRefusal(title, detail) {
   panel.dataset.state = 'refused';
-  for (const severity of SEVERITIES) $(`[data-count="${severity}"]`, panel).textContent = '–';
-  $('#pg-time').textContent = `${(bytes / MAX_BYTES).toFixed(2)} MiB`;
-  findingList.replaceChildren(
-    el(
-      'li',
-      'empty',
-      el('strong', '', 'Not audited: larger than 1 MiB.'),
-      el('p', '', 'The MCP server has the same limit. The command line tool has none.'),
-    ),
-  );
-  speak('Not audited. The text is larger than 1 MiB.');
+  setRing(panel);
+  showCounts();
+  $('#pg-time').textContent = '–';
+  markLines([], 1);
+  findingList.replaceChildren(el('li', 'empty', el('strong', '', `Not audited: ${title}.`), el('p', '', detail)));
+  syncScroll();
+  speak(`Not audited: ${title}.`);
 }
 
 function render() {
   const source = editor.value;
   const lineCount = source.split('\n').length;
-  drafts[mode] = source;
+  $('#pg-lines').textContent = plural(lineCount, 'line');
 
   const highlighted = source.length <= MAX_HIGHLIGHTED;
   editor.classList.toggle('is-plain', !highlighted);
   if (highlighted) colorCode(colors, source, mode);
   else colors.replaceChildren();
 
-  const bytes = new Blob([source]).size;
-  if (bytes > MAX_BYTES) {
-    markLines([], 1);
-    showTooLarge(bytes);
-    syncScroll();
+  if (new Blob([source]).size > MAX_BYTES) {
+    showRefusal('larger than 1 MiB', 'The MCP server has the same limit. The command line tool has none.');
     return;
   }
 
   const started = performance.now();
-  const { summary, findings } = audit(mode, source);
+  let report;
+  try {
+    report = audit(mode, source);
+  } catch (error) {
+    showRefusal('the analyzer stopped', `It reported: ${error.message}`);
+    return;
+  }
+  const { summary, findings } = report;
   const elapsed = performance.now() - started;
 
   panel.dataset.state = 'ready';
   setRing(panel, summary.score, summary.grade);
-  for (const severity of SEVERITIES) {
-    const count = $(`[data-count="${severity}"]`, panel);
-    count.textContent = summary.counts[severity];
-    count.parentElement.classList.toggle('is-lit', summary.counts[severity] > 0);
-  }
+  showCounts(summary.counts);
   $('#pg-time').textContent = `${elapsed < 0.1 ? '<0.1' : elapsed.toFixed(1)} ms`;
-  $('#pg-lines').textContent = plural(lineCount, 'line');
   const listed = findings.slice(0, MAX_CARDS);
   markLines(listed, lineCount);
 
@@ -251,6 +261,7 @@ function show(nextMode, text, presetName) {
     button.setAttribute('aria-pressed', String(button.dataset.preset === presetName));
   }
   editor.value = text;
+  drafts[mode] = text;
   editor.scrollTo(0, 0);
   render();
 }
@@ -276,6 +287,7 @@ for (const button of modeButtons) {
 
 editor.addEventListener('input', () => {
   for (const button of presetButtons) button.setAttribute('aria-pressed', 'false');
+  drafts[mode] = editor.value;
   // Small files re-audit at once. Large ones wait for a pause in typing.
   clearTimeout(auditTimer);
   if (editor.value.length < 20_000) render();
