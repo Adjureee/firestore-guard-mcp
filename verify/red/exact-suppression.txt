@@ -1,0 +1,206 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/rules-properties.test.ts tests/rules-bypass.test.ts -t "suppression|disable-next-line"
+# defect: src/analyzers/rules-analyzer.ts:114 condition: inSingle becomes true
+# exit: 1
+# digest: d84447b40e5ee89d
+FAIL  exact-suppression. a planted defect made the check fail at src/analyzers/rules-analyzer.ts:114: condition: inSingle becomes true (exit 1)
+      "line": 5,
+      "matchPath": "/databases/{database}/documents/users/{userId}",
+      "message": "Any authenticated user can read/write documents under sensitive path /databases/{database}/documents/users/{userId}, risking PII exposure or collection enumeration.",
+      "recommendation": "Restrict reads to the owning user (`request.auth.uid == userId` or `resource.data.uid == request.auth.uid`) or authorized roles, and separate `get` from `list` if needed.",
+      "ruleId": "FS-RULE-009",
+@@ -98,48 +120,15 @@
+      "snippet": "allow update: if request.auth != null && request.resource.data.diff(resource.data).size() > 0;",
+      "title": "Field-level restriction without identity/ownership check",
+    },
+    {
+      "category": "rules",
+-     "line": 11,
+-     "matchPath": "/databases/{database}/documents/users/{userId}/notes/{noteId}",
+-     "message": "Write rule (write) on /databases/{database}/documents/users/{userId}/notes/{noteId} does not validate field types (`is string`, `is int`, etc.) or size limits (`.size()`).",
+-     "recommendation": "Validate incoming `request.resource.data` types, allowed keys (`hasOnly`), and string/list `.size()` bounds to prevent data corruption and storage DoS.",
+-     "ruleId": "FS-RULE-010",
+-     "severity": "medium",
+-     "snippet": "allow write: if request.time < timestamp.date(2020, 1, 1);",
+-     "title": "Missing data type or size validation on write",
+-   },
+-   {
+-     "category": "rules",
+-     "line": 11,
+-     "matchPath": "/databases/{database}/documents/users/{userId}/notes/{noteId}",
+-     "message": "Rule on /databases/{database}/documents/users/{userId}/notes/{noteId} uses `request.time < timestamp.date(2020, 1, 1)` (already expired).",
+-     "recommendation": "Replace temporary date-based test rules with permanent authentication and authorization checks.",
+-     "ruleId": "FS-RULE-011",
+-     "severity": "medium",
+-     "snippet": "allow write: if request.time < timestamp.date(2020, 1, 1);",
+-     "title": "Expired test-mode time-bomb rule",
+-   },
+-   {
+-     "category": "rules",
+      "line": 5,
+      "matchPath": "/databases/{database}/documents/users/{userId}",
+      "message": "Rule on /databases/{database}/documents/users/{userId} combines create, update, and delete into a single `allow write`, which often obscures immutable-field or deletion checks.",
+      "recommendation": "Split `allow write` into explicit `create`, `update`, and `delete` rules with tailored validation for each lifecycle operation.",
+      "ruleId": "FS-RULE-013",
+      "severity": "low",
+      "snippet": "allow read, write: if request.auth != null;",
+-     "title": "Coarse-grained `allow write` rule",
+-   },
+-   {
+-     "category": "rules",
+-     "line": 11,
+-     "matchPath": "/databases/{database}/documents/users/{userId}/notes/{noteId}",
+-     "message": "Rule on /databases/{database}/documents/users/{userId}/notes/{noteId} combines create, update, and delete into a single `allow write`, which often obscures immutable-field or deletion checks.",
+-     "recommendation": "Split `allow write` into explicit `create`, `update`, and `delete` rules with tailored validation for each lifecycle operation.",
+-     "ruleId": "FS-RULE-013",
+-     "severity": "low",
+-     "snippet": "allow write: if request.time < timestamp.date(2020, 1, 1);",
+      "title": "Coarse-grained `allow write` rule",
+    },
+  ]
+
+ ❯ tests/rules-properties.test.ts:161:22
+    159|         })
+    160|         .map((f) => ({ ...f, line: f.line! >= line ? f.line! + 1 : f.l…
+    161|       expect(actual).toEqual(expected);
+       |                      ^
+    162|     }
+    163|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/16]⎯
+
+ FAIL  tests/rules-properties.test.ts > exact-suppression: a directive removes the named rule from the next line and nothing else > above line 9: allow read, write: if true;
+AssertionError: expected [ …(14) ] to deeply equal [ …(13) ]
+
+- Expected
++ Received
+
+@@ -54,10 +54,21 @@
+      "snippet": "allow update: if request.auth != null && request.resource.data.diff(resource.data).size() > 0;",
+      "title": "Sensitive field `role` unprotected on update",
+    },
+    {
+      "category": "rules",
++     "line": 9,
++     "matchPath": undefined,
++     "message": "This statement is malformed, recursive, or nested too deeply to analyze, so access it grants may be missing from this report.",
++     "recommendation": "Fix any syntax error, remove recursive helper functions, and keep helper calls within the 20 levels Firestore allows.",
++     "ruleId": "FS-RULE-016",
++     "severity": "high",
++     "snippet": undefined,
++     "title": "Rule could not be fully analyzed",
++   },
++   {
++     "category": "rules",
+      "line": 5,
+      "matchPath": "/databases/{database}/documents/users/{userId}",
+      "message": "Any authenticated user can read/write documents under sensitive path /databases/{database}/documents/users/{userId}, risking PII exposure or collection enumeration.",
+      "recommendation": "Restrict reads to the owning user (`request.auth.uid == userId` or `resource.data.uid == request.auth.uid`) or authorized roles, and separate `get` from `list` if needed.",
+      "ruleId": "FS-RULE-009",
+
+ ❯ tests/rules-properties.test.ts:161:22
+    159|         })
+    160|         .map((f) => ({ ...f, line: f.line! >= line ? f.line! + 1 : f.l…
+    161|       expect(actual).toEqual(expected);
+       |                      ^
+    162|     }
+    163|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/16]⎯
+
+ FAIL  tests/rules-properties.test.ts > exact-suppression: a directive removes the named rule from the next line and nothing else > above line 10: allow write: if request.time < timestamp.date(2020, 1, 1);
+AssertionError: expected [ …(12) ] to deeply equal [ …(14) ]
+
+- Expected
++ Received
+
+@@ -65,10 +65,21 @@
+      "snippet": "allow update: if request.auth != null && request.resource.data.diff(resource.data).size() > 0;",
+      "title": "Sensitive field `role` unprotected on update",
+    },
+    {
+      "category": "rules",
++     "line": 10,
++     "matchPath": undefined,
++     "message": "This statement is malformed, recursive, or nested too deeply to analyze, so access it grants may be missing from this report.",
++     "recommendation": "Fix any syntax error, remove recursive helper functions, and keep helper calls within the 20 levels Firestore allows.",
++     "ruleId": "FS-RULE-016",
++     "severity": "high",
++     "snippet": undefined,
++     "title": "Rule could not be fully analyzed",
++   },
++   {
++     "category": "rules",
+      "line": 5,
+      "matchPath": "/databases/{database}/documents/users/{userId}",
+      "message": "Any authenticated user can read/write documents under sensitive path /databases/{database}/documents/users/{userId}, risking PII exposure or collection enumeration.",
+      "recommendation": "Restrict reads to the owning user (`request.auth.uid == userId` or `resource.data.uid == request.auth.uid`) or authorized roles, and separate `get` from `list` if needed.",
+      "ruleId": "FS-RULE-009",
+@@ -106,51 +117,18 @@
+      "recommendation": "Combine field-level `diff()`/`hasOnly()` checks with an ownership or role check (e.g. `resource.data.uid == request.auth.uid`).",
+      "ruleId": "FS-RULE-008",
+      "severity": "medium",
+      "snippet": "allow update: if request.auth != null && request.resource.data.diff(resource.data).size() > 0;",
+      "title": "Field-level restriction without identity/ownership check",
+-   },
+-   {
+-     "category": "rules",
+-     "line": 11,
+-     "matchPath": "/databases/{database}/documents/users/{userId}/notes/{noteId}",
+-     "message": "Write rule (write) on /databases/{database}/documents/users/{userId}/notes/{noteId} does not validate field types (`is string`, `is int`, etc.) or size limits (`.size()`).",
+-     "recommendation": "Validate incoming `request.resource.data` types, allowed keys (`hasOnly`), and string/list `.size()` bounds to prevent data corruption and storage DoS.",
+-     "ruleId": "FS-RULE-010",
+-     "severity": "medium",
+-     "snippet": "allow write: if request.time < timestamp.date(2020, 1, 1);",
+-     "title": "Missing data type or size validation on write",
+-   },
+-   {
+-     "category": "rules",
+-     "line": 11,
+-     "matchPath": "/databases/{database}/documents/users/{userId}/notes/{noteId}",
+-     "message": "Rule on /databases/{database}/documents/users/{userId}/notes/{noteId} uses `request.time < timestamp.date(2020, 1, 1)` (already expired).",
+-     "recommendation": "Replace temporary date-based test rules with permanent authentication and authorization checks.",
+-     "ruleId": "FS-RULE-011",
+-     "severity": "medium",
+-     "snippet": "allow write: if request.time < timestamp.date(2020, 1, 1);",
+-     "title": "Expired test-mode time-bomb rule",
+    },
+    {
+      "category": "rules",
+      "line": 5,
+      "matchPath": "/databases/{database}/documents/users/{userId}",
+      "message": "Rule on /databases/{database}/documents/users/{userId} combines create, update, and delete into a single `allow write`, which often obscures immutable-field or deletion checks.",
+      "recommendation": "Split `allow write` into explicit `create`, `update`, and `delete` rules with tailored validation for each lifecycle operation.",
+      "ruleId": "FS-RULE-013",
+      "severity": "low",
+      "snippet": "allow read, write: if request.auth != null;",
+-     "title": "Coarse-grained `allow write` rule",
+-   },
+-   {
+-     "category": "rules",
+-     "line": 11,
+-     "matchPath": "/databases/{database}/documents/users/{userId}/notes/{noteId}",
+-     "message": "Rule on /databases/{database}/documents/users/{userId}/notes/{noteId} combines create, update, and delete into a single `allow write`, which often obscures immutable-field or deletion checks.",
+-     "recommendation": "Split `allow write` into explicit `create`, `update`, and `delete` rules with tailored validation for each lifecycle operation.",
+-     "ruleId": "FS-RULE-013",
+-     "severity": "low",
+-     "snippet": "allow write: if request.time < timestamp.date(2020, 1, 1);",
+      "title": "Coarse-grained `allow write` rule",
+    },
+  ]
+
+ ❯ tests/rules-properties.test.ts:161:22
+    159|         })
+    160|         .map((f) => ({ ...f, line: f.line! >= line ? f.line! + 1 : f.l…
+    161|       expect(actual).toEqual(expected);
+       |                      ^
+    162|     }
+    163|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/16]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  23 failed | 7 passed | 83 skipped (113)
+   Start at  09:38:31
+   Duration  2.27s (transform 39%, tests 36%, import 21%, worker 3%)

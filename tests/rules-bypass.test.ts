@@ -138,6 +138,7 @@ describe('|| bypasses', () => {
     ['isAdmin() ? true : isSignedIn()', 'a conditional hides the branch'],
     ['(isAdmin() || isSignedIn()) == true', 'a comparison hides the group'],
     ['!(!isAdmin() && !isSignedIn())', 'a negated && acts as ||'],
+    ['debug(isAdmin() || isSignedIn())', 'the built-in debug() returns its argument'],
     ['isAdmin() || request.auth.uid != null', 'the uid is only compared with null'],
     ['isAdmin() || request.auth.uid != resource.data.blockedId', 'everyone but one user gets in'],
     ['isAdmin() || !request.auth.token.banned', 'everyone who is not banned gets in'],
