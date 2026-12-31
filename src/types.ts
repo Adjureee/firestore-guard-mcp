@@ -43,4 +43,6 @@ export interface ProjectAuditReport extends AuditReport {
   indexesFile?: string;
   rulesReport?: AuditReport;
   indexesReport?: AuditReport;
+  /** What this audit left out, such as a second database. */
+  notes?: string[];
 }

@@ -29,6 +29,8 @@ export function formatReport(report: AuditReport | ProjectAuditReport): string {
       `medium: ${report.summary.counts.medium}, low: ${report.summary.counts.low}, info: ${report.summary.counts.info})`,
   );
 
+  for (const note of 'notes' in report ? (report.notes ?? []) : []) lines.push(`Note: ${note}`);
+
   if (report.findings.length === 0) {
     lines.push('No issues found.');
     return lines.join('\n');

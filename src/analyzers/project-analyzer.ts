@@ -18,7 +18,7 @@ interface FirebaseJsonFirestoreConfig {
   indexes?: string;
 }
 
-function discoverFromFirebaseJson(projectDir: string): FirebaseJsonFirestoreConfig {
+function discoverFromFirebaseJson(projectDir: string, notes: string[]): FirebaseJsonFirestoreConfig {
   const firebaseJsonPath = resolve(projectDir, 'firebase.json');
   if (!existsSync(firebaseJsonPath)) return {};
 
@@ -28,12 +28,25 @@ function discoverFromFirebaseJson(projectDir: string): FirebaseJsonFirestoreConf
     };
     if (!raw.firestore) return {};
     if (Array.isArray(raw.firestore)) {
+      if (raw.firestore.length > 1) {
+        notes.push(`firebase.json lists ${raw.firestore.length} databases. Only the first one was audited.`);
+      }
       return raw.firestore[0] ?? {};
     }
     return raw.firestore;
   } catch {
+    notes.push('firebase.json could not be read, so the default file names were used.');
     return {};
   }
+}
+
+/** Finds a file by its given path, or by its default name when none was given. */
+function locate(label: string, projectDir: string, given: string | undefined, fallback: string): string | undefined {
+  const path = resolve(projectDir, given ?? fallback);
+  if (existsSync(path)) return path;
+  // Skipping a file that was named would let a typo pass as a clean audit.
+  if (given !== undefined) throw new Error(`${label} file not found: ${path}`);
+  return undefined;
 }
 
 function readContent(path: string, maxBytes = Infinity): string {
@@ -45,35 +58,27 @@ function readContent(path: string, maxBytes = Infinity): string {
 
 export function auditFirestoreProject(options: ProjectAuditOptions = {}): ProjectAuditReport {
   const projectDir = resolve(options.projectDir ?? process.cwd());
-  const discovered = discoverFromFirebaseJson(projectDir);
-
-  const candidateRules = options.rulesPath
-    ? resolve(projectDir, options.rulesPath)
-    : resolve(projectDir, discovered.rules ?? 'firestore.rules');
-
-  const candidateIndexes = options.indexesPath
-    ? resolve(projectDir, options.indexesPath)
-    : resolve(projectDir, discovered.indexes ?? 'firestore.indexes.json');
+  const notes: string[] = [];
+  const discovered = discoverFromFirebaseJson(projectDir, notes);
+  const rulesFile = locate('Rules', projectDir, options.rulesPath || discovered.rules, 'firestore.rules');
+  const indexesFile = locate('Indexes', projectDir, options.indexesPath || discovered.indexes, 'firestore.indexes.json');
 
   const findings: AuditFinding[] = [];
   let rulesReport: AuditReport | undefined;
   let indexesReport: AuditReport | undefined;
-  let rulesFile: string | undefined;
-  let indexesFile: string | undefined;
 
-  if (existsSync(candidateRules)) {
-    rulesFile = candidateRules;
-    const content = readContent(candidateRules, options.maxContentBytes);
-    rulesReport = auditFirestoreRules(content, candidateRules);
+  if (rulesFile) {
+    rulesReport = auditFirestoreRules(readContent(rulesFile, options.maxContentBytes), rulesFile);
     findings.push(...rulesReport.findings);
   }
 
-  if (existsSync(candidateIndexes)) {
-    indexesFile = candidateIndexes;
-    const content = readContent(candidateIndexes, options.maxContentBytes);
-    indexesReport = auditFirestoreIndexes(content, candidateIndexes);
+  if (indexesFile) {
+    indexesReport = auditFirestoreIndexes(readContent(indexesFile, options.maxContentBytes), indexesFile);
     findings.push(...indexesReport.findings);
   }
+
+  if (indexesFile && !rulesFile) notes.push('No firestore.rules found, so only indexes were audited.');
+  if (rulesFile && !indexesFile) notes.push('No firestore.indexes.json found, so only rules were audited.');
 
   const sorted = sortFindings(findings);
   return {
@@ -83,6 +88,7 @@ export function auditFirestoreProject(options: ProjectAuditOptions = {}): Projec
     indexesFile,
     rulesReport,
     indexesReport,
+    ...(notes.length > 0 && { notes }),
     summary: summarizeFindings(sorted),
     findings: sorted,
   };
