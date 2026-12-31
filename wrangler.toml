@@ -1,0 +1,8 @@
+# The site is served by Vercel (vercel.json). Cloudflare Workers Builds is also
+# connected to this repository, and its branch builds fail without this file.
+name = "firestore-guard-mcp"
+compatibility_date = "2026-12-15"
+
+[assets]
+directory = "./site"
+not_found_handling = "404-page"
