@@ -200,12 +200,34 @@ describe('|| bypasses', () => {
   });
 });
 
+describe('comparisons of fixed values', () => {
+  it.each(['1 < 2', '2 >= 2', '1 == 1.0', '-1 != 1', "'x' != null", "'a' == \"a\"", '!(1 > 2)', '(1 < 2) == true', 'null == null'])(
+    'reports `%s` as open to everyone',
+    (condition) => {
+      expect(check(`allow read: if ${condition};`)).toEqual(['FS-RULE-001']);
+    },
+  );
+
+  it.each(['1 > 2', '1 == 2', "'a' == 'b'", "'1' == 1", 'null != null', '!(1 < 2)'])(
+    'treats `%s` as never allowed',
+    (condition) => {
+      expect(check(`allow read, delete: if ${condition};`)).toEqual([]);
+    },
+  );
+
+  it.each(['9007199254740993 == 9007199254740992', "'a' < 'b'", "'\\\\x61' == 'a'"])(
+    'does not guess about `%s`',
+    (condition) => {
+      expect(check(`allow delete: if ${condition};`)).toEqual(['FS-RULE-004']);
+    },
+  );
+});
+
 describe('conditions that never prove who the caller is', () => {
   const valid = 'request.resource.data.name is string';
 
   it.each([
-    '1 < 2',
-    '!(1 == 2)',
+    'request.time != null',
     'resource != null',
     "request.method == 'delete'",
     'request.time > timestamp.value(0)',
@@ -220,7 +242,43 @@ describe('conditions that never prove who the caller is', () => {
     expect(check(`allow create: if ${valid};`)).toEqual(['FS-RULE-004']);
   });
 
-  it.each(['1 < 2', 'resource != null', 'userId.size() > 0', "resource.data.name != 'x'"])(
+  it('knows that a list of allowed fields is not about the caller', () => {
+    const findings = audit("match /posts/{p} { allow create: if request.resource.data.keys().hasOnly(['name']); }");
+    expect(findings.map((f) => [f.ruleId, f.title])).toEqual([
+      ['FS-RULE-004', 'Write allowed without sign-in'],
+      ['FS-RULE-008', 'Field-level restriction without identity/ownership check'],
+    ]);
+  });
+
+  it.each(['email_verified', 'firebase', 'name', 'picture', 'auth_time', 'iat', 'exp', 'iss', 'aud'])(
+    'does not count the claim `%s`, which every token has',
+    (claim) => {
+      for (const condition of [`request.auth.token.${claim} == 'a'`, `'${claim}' in request.auth.token`]) {
+        expect(check(`allow delete: if ${condition};`)).toEqual(['FS-RULE-004']);
+      }
+    },
+  );
+
+  it.each(['email', 'phone_number', 'sub', 'user_id'])('counts the claim `%s` only when its value is compared', (claim) => {
+    const remove = (condition: string) => check(`allow delete: if request.auth.token.email_verified && ${condition};`);
+    expect(remove(`request.auth.token.${claim} == 'a'`)).toEqual([]);
+    expect(remove(`request.auth.token.${claim} in ['a', 'b']`)).toEqual([]);
+    expect(remove(`request.auth.token.${claim} > ''`)).toEqual(['FS-RULE-004']);
+    expect(remove(`'${claim}' in request.auth.token`)).toEqual(['FS-RULE-004']);
+  });
+
+  it('follows a comparison with true or false around another comparison', () => {
+    const remove = (condition: string) => check(`allow delete: if ${condition};`);
+    for (const strong of ['request.auth.uid == postId', 'isUser(postId) || isAdmin()']) {
+      expect(remove(`(${strong}) == true`)).toEqual([]);
+      expect(remove(`(${strong}) != false`)).toEqual([]);
+      expect(remove(`false != (${strong})`)).toEqual([]);
+      expect(remove(`(${strong}) == false`)).toEqual(['FS-RULE-004']);
+      expect(remove(`(${strong}) != true`)).toEqual(['FS-RULE-004']);
+    }
+  });
+
+  it.each(['request.time != null', 'resource != null', 'userId.size() > 0', "resource.data.name != 'x'"])(
     'flags a read of a sensitive collection that needs no sign-in: `%s`',
     (condition) => {
       expect(check(`allow read: if ${condition};`, 'users', 'userId')).toEqual(['FS-RULE-009']);
@@ -241,6 +299,8 @@ describe('conditions that never prove who the caller is', () => {
     'request.auth.token.phone_number is string',
     'request.auth.token.email.size() > 0',
     'request.auth.token.admin is bool',
+    '(request.auth.token.admin is bool) == true',
+    'postId.matches(request.auth.token.name)',
     'request.auth.uid in [request.auth.uid]',
     "request.auth.uid in ['x', request.auth.uid]",
     'string(request.auth.uid) == request.auth.uid',
@@ -253,9 +313,19 @@ describe('conditions that never prove who the caller is', () => {
     "request.auth['token']['email_verified'] == true",
     'request.auth.token.keys().size() > 0',
     "request.auth.token.email.matches('.*')",
+    "request.auth.token.email.matches('[^@]+@[^@]+')",
+    "request.auth.token.email.matches('\\\\S+@\\\\S{1,99}')",
+    "request['auth'].uid == request.auth.uid",
+    '(request).auth.uid == request.auth.uid',
     "request.auth.token.get('email', '') == request.auth.token.email",
     "resource.data.get('ownerId', request.auth.uid) == request.auth.uid",
     "postId.matches(request.auth.uid + '|.*')",
+    "request.auth.token.get('role', 'admin') == 'admin'",
+    "request.auth.token.get('role', 'admin') in ['admin', 'editor']",
+    "'admin' == request.auth.token.get('role', \"admin\")",
+    "request.auth.token.get('admin', true)",
+    "request.auth.token.get('level', 9) > 5",
+    "resource.data.roles.get(request.auth.uid, 'viewer') == 'viewer'",
     'get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name is string',
     "request.auth.uid.matches('.*')",
   ])('flags a test that every signed-in user passes: `%s`', (condition) => {
@@ -271,6 +341,9 @@ describe('conditions that never prove who the caller is', () => {
     ['posts', 'postId', "request.auth.token.firebase.tenant == 'staff-tenant'"],
     ['posts', 'postId', "'admin' in request.auth.token"],
     ['posts', 'postId', "request.auth.token.get('admin', false)"],
+    ['posts', 'postId', "request.auth.token.get('role', 'none') == 'admin'"],
+    ['posts', 'postId', "request.auth.token.get('role', 'none') in ['admin', 'editor']"],
+    ['posts', 'postId', "request.auth.token.get('level', 0) > 5"],
     ['posts', 'postId', "request.auth['token']['admin'] == true"],
     ['posts', 'postId', "request.resource.data.get('ownerId', null) == request.auth.uid"],
     ['posts', 'postId', 'request.resource.data.owner == /databases/$(database)/documents/users/$(request.auth.uid)'],
@@ -288,6 +361,9 @@ describe('ownership read from the incoming document', () => {
     ['create, update', claimed],
     ['write', claimed],
     ['update', `isUser(request.resource.data.ownerId) && ${valid}`],
+    ['update', `isUser(request.resource['data'].ownerId) && ${valid}`],
+    ['update', `isUser(request['resource'].data.ownerId) && ${valid}`],
+    ['update', `isUser(((request.resource)).data.ownerId) && ${valid}`],
     ['update', `request.auth.uid in request.resource.data.members && ${valid}`],
     [
       'update',
@@ -332,10 +408,17 @@ describe('ownership read from the incoming document', () => {
       'update',
       `get(/databases/$(database)/documents/users/$(request.auth.uid)).data.org == resource.data.org && ${valid}`,
     ],
+    // Tests that are not about the caller do not get in the way of following the owner field.
+    [
+      'update',
+      `${['a', 'b', 'c', 'd'].map((f) => `request.resource.data.${f} is string`).join(' && ')} && ${claimed} && request.resource.data.ownerId == resource.data.ownerId`,
+    ],
     ['write', `resource == null && ${claimed}`],
     ['write', `request.method == 'create' && ${claimed}`],
     ['update', `resource.data.ownerId == null && ${claimed}`],
     ['update', `resource.data.roles[request.auth.uid] != null && ${valid}`],
+    ['update', `resource.data.roles.get(request.auth.uid, 'none') == 'editor' && ${valid}`],
+    ['update', `resource.data.get('roles', {}).get(request.auth.uid, null) in ['editor'] && ${valid}`],
     ['update', `resource.data.roles[request.auth.uid] in ['editor', 'owner'] && ${valid}`],
   ])('stays quiet when the stored owner cannot change: %s `%s`', (operations, condition) => {
     expectNoAccessFinding(check(`allow ${operations}: if ${condition};`));
@@ -561,6 +644,9 @@ describe('syntax that used to hide a rule', () => {
     ['matches /posts/{p} { allow read: if true; }', 'a misspelled match'],
     ['match /posts/{p} { allow read: if true;', 'a missing brace'],
     ['match /posts/{p} { allow read: if (isAdmin(); }', 'an unclosed parenthesis'],
+    ['match /posts/{p} { allow read: if [isAdmin()); }', 'brackets that do not match'],
+    ['match /posts/{p} { allow read: if ; }', 'an empty condition'],
+    ['match /posts/{p} { allow read: if isAdmin() && ; }', 'an empty operand'],
   ])('reports what it cannot read: `%s` (%s)', (body) => {
     expect(ids(audit(body))).toContain('FS-RULE-016');
   });

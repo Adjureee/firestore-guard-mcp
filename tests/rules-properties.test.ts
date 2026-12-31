@@ -109,6 +109,8 @@ describe('helper-equals-inline: a helper call gives the same findings as its bod
     (x: string) => `request.auth.token.admin == true || ${x} != null`,
     (x: string) => `resource.data.x == ${x} && resource.data.id is string`,
     (x: string) => `exists(/databases/$(database)/documents/x/$(${x}))`,
+    // The message quotes the weak branch, so this one also compares the path after expansion.
+    (x: string) => `request.auth.token.admin == true || !exists(/databases/$(database)/documents/x/$(${x}))`,
   ];
   const args = ['id', 'request.auth.uid', 'resource.data.ownerId', 'request.resource.data.ownerId', "'x'", 'null'];
   // Names chosen to clash with fields, path segments, and the argument itself.
