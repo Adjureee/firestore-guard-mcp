@@ -241,3 +241,53 @@ service cloud.firestore { match /databases/{database}/documents { match /a/{b} {
     expect(find("rules_version = '2';")).toEqual(['FS-RULE-014 1']);
   });
 });
+
+describe('text that is not a complete rules file gets no grade', () => {
+  const complete = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A brace in a comment { or in a string is not a block.
+    match /a/{b} { allow read: if request.auth.uid == b && resource.data.x != '{'; }
+    match /c/{d} { allow read, write: if true; }
+  }
+}`;
+  const graded = (rules: string) => {
+    const { score, grade } = auditFirestoreRules(rules).summary;
+    expect(score === null).toBe(grade === null);
+    return score !== null;
+  };
+
+  it('wherever the file is cut off, at its end or at its start', () => {
+    expect(graded(complete)).toBe(true);
+    const cutAtEnd = Array.from({ length: complete.length }, (_, end) => complete.slice(0, end));
+    const service = complete.indexOf('service');
+    const cutAtStart = Array.from({ length: complete.length - service }, (_, n) => complete.slice(service + 1 + n));
+    expect([...cutAtEnd, ...cutAtStart].filter(graded)).toEqual([]);
+  });
+
+  it.each([
+    ['nothing', ' \n\t'],
+    ['plain words', 'hello, this is not a rules file'],
+    ['one statement', 'allow read, write: if true;'],
+    ['a match block alone', 'match /a/{b} { allow read: if false; }'],
+    ['Realtime Database rules', '{"rules":{".read":true,".write":true}}'],
+    ['Storage rules', "rules_version = '2';\nservice firebase.storage { match /b/{b}/o { allow read: if false; } }"],
+    ['a service block that a missing semicolon hides', complete.replace("'2';", "'2'")],
+    ['an open block after the service block', `${complete}\nmatch /e/{f} { allow read, write: if true;`],
+    ['an open brace after the service block', `${complete}\n{`],
+  ])('%s', (_name, rules) => {
+    expect(graded(rules)).toBe(false);
+    expect(auditFirestoreRules(rules).findings.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the grade of a complete file that denies everything', () => {
+    const empty = auditFirestoreRules("rules_version = '2';\nservice cloud.firestore {\n}");
+    expect(empty.summary).toMatchObject({ score: 100, grade: 'A' });
+    expect(empty.findings.map((f) => f.ruleId)).toEqual(['FS-RULE-014']);
+  });
+
+  it('cannot be talked into a grade by a suppression comment', () => {
+    const cut = complete.slice(0, -2).replace('service', '// firestore-guard-disable-next-line FS-RULE-016\nservice');
+    expect(graded(cut)).toBe(false);
+  });
+});

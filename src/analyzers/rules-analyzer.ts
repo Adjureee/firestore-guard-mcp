@@ -35,6 +35,8 @@ interface ParsedRules {
   rulesVersion: string | null;
   rulesVersionLine: number;
   hasFirestoreService: boolean;
+  /** Whether every `{` has its `}`. What follows an open block was not read. */
+  allBlocksClosed: boolean;
   matches: ParsedMatch[];
   /** Lines of `allow`, `match`, `function` and `service` statements that could not be parsed. */
   unreadLines: number[];
@@ -200,8 +202,8 @@ function createLineLookup(source: string): (offset: number) => number {
   };
 }
 
-/** For each `{` outside a string, the offset of the `}` that closes it. */
-function matchBraces(source: string): Map<number, number> {
+/** For each `{` outside a string, the offset of the `}` that closes it. `open` lists those that nothing closes. */
+function matchBraces(source: string): { pairs: Map<number, number>; open: number[] } {
   const pairs = new Map<number, number>();
   const open: number[] = [];
   for (let i = 0; i < source.length; i += 1) {
@@ -214,7 +216,7 @@ function matchBraces(source: string): Map<number, number> {
       pairs.set(open.pop()!, i);
     }
   }
-  return pairs;
+  return { pairs, open };
 }
 
 const NEXT_STATEMENT = /(?<![\w.$])(?:allow\s+(?:read|get|list|write|create|update|delete)\b|match\s+\/|function\s+\w+\s*\()/y;
@@ -251,9 +253,10 @@ function parseFirestoreRules(source: string): ParsedRules {
     const directive = SUPPRESSION.exec(text);
     if (directive) suppressions.set(lineAt(offset) + 1, new Set(directive[1]!.split(/\s*,\s*/)));
   });
-  const braces = matchBraces(clean);
+  const { pairs: braces, open: openBraces } = matchBraces(clean);
   const matches: ParsedMatch[] = [];
   const unreadLines: number[] = [];
+  let hasFirestoreService = false;
 
   const parseBlock = (
     start: number,
@@ -297,6 +300,7 @@ function parseFirestoreRules(source: string): ParsedRules {
           unreadLines.push(lineAt(i));
           break;
         }
+        if (serviceMatch[1] === 'cloud.firestore') hasFirestoreService = true;
         parseBlock(openBrace + 1, closeBrace, parentPath, { functions: new Map(), parent: scope });
         i = closeBrace + 1;
         continue;
@@ -357,11 +361,14 @@ function parseFirestoreRules(source: string): ParsedRules {
   root.functions.set('debug', { params: ['value'], lets: [], returns: 'value', scope: root });
   parseBlock(0, clean.length, '', root);
 
+  if (openBraces.length > 0 && unreadLines.length === 0) unreadLines.push(lineAt(openBraces[0]!));
+
   const versionMatch = /rules_version\s*=\s*['"]([0-9]+)['"]\s*;/.exec(clean);
   return {
     rulesVersion: versionMatch ? versionMatch[1]! : null,
     rulesVersionLine: versionMatch ? lineAt(versionMatch.index) : 1,
-    hasFirestoreService: /service\s+cloud\.firestore\s*\{/.test(clean),
+    hasFirestoreService,
+    allBlocksClosed: openBraces.length === 0,
     matches,
     unreadLines,
     suppressions,
@@ -493,7 +500,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
     return {
       target: 'rules',
       filePath,
-      summary: summarizeFindings(findings),
+      summary: summarizeFindings(findings, false),
       findings,
     };
   }
@@ -896,7 +903,7 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
   return {
     target: 'rules',
     filePath,
-    summary: summarizeFindings(sorted),
+    summary: summarizeFindings(sorted, parsed.hasFirestoreService && parsed.allBlocksClosed),
     findings: sorted,
   };
 }

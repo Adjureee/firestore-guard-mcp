@@ -4,8 +4,6 @@ import { AFTER, BEFORE, PRESETS } from './samples.js';
 const MAX_BYTES = 1_048_576; // The MCP server refuses larger input too.
 const MAX_HIGHLIGHTED = 60_000; // Past this many characters, coloring on each keystroke gets slow.
 const MAX_CARDS = 200;
-/** The analyzer's own words for "this is not a rules file" and "this is not an indexes file". */
-const UNREADABLE = new Set(['FS-RULE-014', 'FS-IDX-001']);
 const RING_LENGTH = 2 * Math.PI * 52;
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
 const FILES = { rules: 'firestore.rules', indexes: 'firestore.indexes.json' };
@@ -200,16 +198,6 @@ function showCounts(counts) {
   }
 }
 
-/** The analyzer accepts any JSON object. One without these lists is some other file. */
-function isOtherJson(source) {
-  try {
-    const { indexes, fieldOverrides } = JSON.parse(source);
-    return indexes === undefined && fieldOverrides === undefined;
-  } catch {
-    return false; // The analyzer reports broken JSON itself.
-  }
-}
-
 /** Shows why there is no score. An old or a hollow score would read as "safe". */
 function showRefusal(title, detail, findings = []) {
   panel.dataset.state = 'refused';
@@ -254,7 +242,7 @@ function render() {
     return;
   }
   const { summary, findings } = report;
-  if (findings.some(({ ruleId }) => UNREADABLE.has(ruleId)) || (mode === 'indexes' && isOtherJson(source))) {
+  if (summary.score === null) {
     showRefusal(
       `this is not a complete ${FILES[mode]} file`,
       mode === 'rules'

@@ -125,7 +125,7 @@ To pin a version, add `git checkout <commit>` after `cd`. Run the audit from the
 | `serve` / `--mcp` | Start the MCP server on stdio (also the default when run with no arguments) |
 | `--format <type>` | Output format: `text` (default), `json`, or `sarif` (SARIF v2.1.0) |
 | `--json` | Same as `--format json` |
-| `--fail-on <level>` | Exit with code `1` if findings reach `critical`, `high`, `medium`, `low`, or `info` |
+| `--fail-on <level>` | Exit with code `1` if findings reach `critical`, `high`, `medium`, `low`, or `info`, or if a file is [not graded](#scoring) |
 | `--rules <file>` | Override rules file path when running `audit`. A file that does not exist is an error |
 | `--indexes <file>` | Override indexes file path when running `audit`. A file that does not exist is an error |
 | `-v, --version` | Print package version |
@@ -273,6 +273,12 @@ Every audit starts at **100** and deducts per finding:
 - **Info**: `0`
 
 Grades: **A** (`90–100`), **B** (`80–89`), **C** (`70–79`), **D** (`50–69`), **F** (`0–49`).
+
+A file that could not be read in full is **not graded**, because a score would only cover the part that was read. In JSON, `score` and `grade` are then `null`. This applies to:
+
+- a rules file that is empty, has no `service cloud.firestore` block, or has a block that is never closed
+- an indexes file that is not valid JSON, or has no `indexes` or `fieldOverrides` list
+- a project audit in which one of these files was found
 
 ---
 
