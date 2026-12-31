@@ -1115,6 +1115,12 @@ pre:focus-visible,
   background: linear-gradient(90deg, rgba(249, 115, 22, 0.1), transparent 55%);
 }
 
+/* The play triangle becomes a stop square. */
+.is-on .icon {
+  clip-path: inset(18%);
+  background: currentColor;
+}
+
 .repair .button {
   flex: none;
 }
@@ -2223,9 +2229,11 @@ pre:focus-visible,
   position: sticky;
   top: 5.5rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   justify-items: start;
   padding: 1.25rem;
+  overflow-wrap: anywhere;
   border: 1px solid color-mix(in srgb, var(--sev) 40%, transparent);
   border-radius: var(--radius-small);
   background: rgba(5, 8, 15, 0.8);
