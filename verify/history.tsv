@@ -67,3 +67,20 @@ ts	id	event	commit	hash	note	result
 2026-12-31T04:01:56Z	playground-equals-analyzer	run	a0a2a48	d5b2526db82cca59	exit 0, 74.4 s	holds
 2026-12-31T04:03:17Z	page-states-facts	sync	a0a2a48	df3b0323013f7042	read the diff of site/index.html and site/samples.js since 623fe73: wording, no result before the script runs, a smaller first example, button names. 15 of 15 tests pass	holds
 2026-12-31T04:03:17Z	playground-equals-analyzer	sync	a0a2a48	d5b2526db82cca59	read the diff of site/app.js since 623fe73: no grade for unreadable text or other JSON, the visitor's own text is kept, underlines, indents. 22 of 22 browser checks pass	holds
+2026-12-31T04:13:53Z	no-false-pass	run	9512b7f	d6a73be98fb92a84	exit 0, 58.1 s	holds
+2026-12-31T04:14:52Z	helper-equals-inline	run	9512b7f	d6a73be98fb92a84	exit 0, 7.1 s	holds
+2026-12-31T04:15:01Z	exact-suppression	run	9512b7f	d6a73be98fb92a84	exit 0, 7.2 s	holds
+2026-12-31T04:13:40Z	playground-equals-analyzer	run	9512b7f	91a66977e3aae281	exit 0, 90.5 s	holds
+2026-12-31T04:15:09Z	hostile-input-ends	run	9512b7f	d6a73be98fb92a84	exit 0, 9.1 s	holds
+2026-12-31T04:15:19Z	sarif-one-to-one	run	9512b7f	51ad5b2518e3694f	exit 0, 3 s	holds
+2026-12-31T04:15:22Z	every-rule	run	9512b7f	d6a73be98fb92a84	exit 0, 13.3 s	holds
+2026-12-31T04:15:36Z	project-files-named	run	9512b7f	6311271bcce5c3c1	exit 0, 4.4 s	holds
+2026-12-31T04:15:41Z	page-states-facts	run	9512b7f	b6157b39a01e808c	exit 0, 4 s	holds
+2026-12-31T04:15:56Z	no-false-pass	sync	9512b7f	d6a73be98fb92a84	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:15:57Z	helper-equals-inline	sync	9512b7f	d6a73be98fb92a84	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:15:57Z	exact-suppression	sync	9512b7f	d6a73be98fb92a84	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:15:58Z	hostile-input-ends	sync	9512b7f	d6a73be98fb92a84	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:15:59Z	sarif-one-to-one	sync	9512b7f	51ad5b2518e3694f	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:15:59Z	every-rule	sync	9512b7f	d6a73be98fb92a84	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:16:00Z	project-files-named	sync	9512b7f	6311271bcce5c3c1	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
+2026-12-31T04:16:01Z	page-states-facts	sync	9512b7f	b6157b39a01e808c	read the diff of 9512b7f: a file that was not read in full gets a null score and grade. Findings and scores of complete files are the same as before in 52000 compared variants	holds
