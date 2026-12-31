@@ -102,15 +102,18 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v6
-      # Build firestore-guard-mcp here as in step 1, then:
-      - run: node /path/to/firestore-guard-mcp/dist/cli/index.js audit . --format sarif --fail-on high > firestore-guard.sarif
+      - name: Build firestore-guard-mcp
+        run: |
+          git clone https://github.com/Adjureee/firestore-guard-mcp.git "$RUNNER_TEMP/guard"
+          cd "$RUNNER_TEMP/guard" && npm ci && npm run build
+      - run: node "$RUNNER_TEMP/guard/dist/cli/index.js" audit . --format sarif --fail-on high > firestore-guard.sarif
       - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: firestore-guard.sarif
 ```
 
-Run it from the repository root, because GitHub matches file paths against that folder. Index findings have no line number, so they appear on line 1.
+To pin a version, add `git checkout <commit>` after `cd`. Run the audit from the repository root, because GitHub matches file paths against that folder. Index findings have no line number, so they appear on line 1.
 
 #### CLI Reference
 
@@ -123,8 +126,8 @@ Run it from the repository root, because GitHub matches file paths against that 
 | `--format <type>` | Output format: `text` (default), `json`, or `sarif` (SARIF v2.1.0) |
 | `--json` | Same as `--format json` |
 | `--fail-on <level>` | Exit with code `1` if findings reach `critical`, `high`, `medium`, `low`, or `info` |
-| `--rules <file>` | Override rules file path when running `audit` |
-| `--indexes <file>` | Override indexes file path when running `audit` |
+| `--rules <file>` | Override rules file path when running `audit`. A file that does not exist is an error |
+| `--indexes <file>` | Override indexes file path when running `audit`. A file that does not exist is an error |
 | `-v, --version` | Print package version |
 | `-h, --help` | Show CLI usage |
 
@@ -208,7 +211,7 @@ const sarif = formatSarif(projectReport, './my-firebase-app'); // paths relative
 | `FS-RULE-006` | **High** | `create` vs. `update` validation bypass (validated on create, unvalidated on update) |
 | `FS-RULE-007` | **High** | Privilege escalation via user-supplied `request.resource.data` or unprotected sensitive fields (`role`, `isAdmin`, `permissions`, etc.) |
 | `FS-RULE-008` | **Medium** | `hasOnly()` / `diff()` field restrictions without an identity/ownership check |
-| `FS-RULE-009` | **Medium** | Broad read/list access on sensitive collections (`users`, `orders`, `payments`, `admin`, `private`, etc.), or on any collection where a weaker `\|\|` branch bypasses an ownership/role check |
+| `FS-RULE-009` | **Medium** | Broad read/list access on sensitive collections (`users`, `orders`, `payments`, `admin`, `private`, etc.), on a match that covers every collection (`/{document=**}`, `/{collection}/{id}`), or on any collection where a weaker `\|\|` branch bypasses an ownership/role check |
 | `FS-RULE-010` | **Medium** | Missing data type (`is string`, `is int`, etc.) or `.size()` bounds on writes |
 | `FS-RULE-011` | **Medium** | Temporary or expired test-mode time-bomb rules (`request.time < timestamp.date(...)`) |
 | `FS-RULE-012` | **Low** | High `get()`/`exists()` lookup count (>2 per rule) or lookups inside `read`/`list` rules |
@@ -237,9 +240,9 @@ Above a `match` line, the comment covers the `allow` statements directly inside 
 
 A score of 100 means no known pattern matched, not that the rules are safe. The analyzer reads the rules only, so it does not tell you:
 
-- whether a role, a custom claim, or a member list is itself protected from tampering
+- whether a role, a custom claim, or a member list is itself protected from tampering. For example, if your rules trust `role` in `users/{userId}`, check that users cannot create or update that field themselves
 - whether a public read is intended on a collection without a sensitive name, unless the condition is always true
-- anything about a second database: with several `firestore` entries in `firebase.json`, only the first one is audited
+- anything about a second database: with several `firestore` entries in `firebase.json`, only the first one is audited, and the report says so
 
 Writes that are meant to be public, such as a contact form, are reported as `FS-RULE-004`. Suppress that rule on the line if it is intended. Test your rules in the Firebase Emulator too.
 
@@ -280,6 +283,8 @@ npm run typecheck   # TypeScript strict typecheck (tsc --noEmit)
 npm test            # Vitest unit, CLI, and MCP InMemoryTransport tests
 npm run build       # Bundle ESM library, .d.ts types, and CLI via tsup
 ```
+
+The tool itself runs on Node.js 20 and later. The test suite needs Node.js 22.12 or later, because Vitest 5 does.
 
 ## Privacy Policy
 

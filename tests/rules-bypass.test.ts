@@ -61,8 +61,8 @@ describe('helper function expansion', () => {
 
   it('leaves fields, strings, and path segments alone when they share a parameter name', () => {
     const helpers = `
-    function isMember(users) {
-      return exists(/databases/$(database)/documents/users/$(users)) && resource.data.users == 'users';
+    function isMember(members) {
+      return exists(/databases/$(database)/documents/members/$(members)) && resource.data.members == 'members';
     }`;
     const [finding] = audit(
       `match /docs/{d} { allow update: if isMember(request.auth.uid) || request.auth.uid != null; }`,
@@ -208,7 +208,7 @@ describe('comparisons of fixed values', () => {
     },
   );
 
-  it.each(['1 > 2', '1 == 2', "'a' == 'b'", "'1' == 1", 'null != null', '!(1 < 2)'])(
+  it.each(['1 > 2', '1 > 1', '1 == 2', "'a' == 'b'", "'1' == 1", 'null != null', '!(1 < 2)'])(
     'treats `%s` as never allowed',
     (condition) => {
       expect(check(`allow read, delete: if ${condition};`)).toEqual([]);
@@ -299,6 +299,7 @@ describe('conditions that never prove who the caller is', () => {
     'request.auth.token.phone_number is string',
     'request.auth.token.email.size() > 0',
     'request.auth.token.admin is bool',
+    'request.auth.token.admin == false',
     '(request.auth.token.admin is bool) == true',
     'postId.matches(request.auth.token.name)',
     'request.auth.uid in [request.auth.uid]',
@@ -327,6 +328,11 @@ describe('conditions that never prove who the caller is', () => {
     "request.auth.token.get('level', 9) > 5",
     "resource.data.roles.get(request.auth.uid, 'viewer') == 'viewer'",
     'get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name is string',
+    // Users can usually create their own profile, so having one proves nothing.
+    'exists(/databases/$(database)/documents/users/$(request.auth.uid))',
+    'exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid)) == true',
+    'get(/databases/$(database)/documents/users/$(request.auth.uid)) != null',
+    'get(/databases/$(database)/documents/accounts/$(request.auth.uid)).data != null',
     "request.auth.uid.matches('.*')",
   ])('flags a test that every signed-in user passes: `%s`', (condition) => {
     expect(check(`allow delete: if ${condition};`)).toContain('FS-RULE-004');
@@ -340,6 +346,10 @@ describe('conditions that never prove who the caller is', () => {
     ['posts', 'postId', "postId.split('_')[0] == request.auth.uid"],
     ['posts', 'postId', "request.auth.token.firebase.tenant == 'staff-tenant'"],
     ['posts', 'postId', "'admin' in request.auth.token"],
+    ['posts', 'postId', 'exists(/databases/$(database)/documents/admins/$(request.auth.uid))'],
+    ['posts', 'postId', 'exists(/databases/$(database)/documents/users/$(request.auth.uid)/roles/editor)'],
+    ['posts', 'postId', "get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'"],
+    ['posts', 'postId', 'resource.data.ownerId in [request.auth.uid] || isAdmin()'],
     ['posts', 'postId', "request.auth.token.get('admin', false)"],
     ['posts', 'postId', "request.auth.token.get('role', 'none') == 'admin'"],
     ['posts', 'postId', "request.auth.token.get('role', 'none') in ['admin', 'editor']"],
@@ -349,6 +359,50 @@ describe('conditions that never prove who the caller is', () => {
     ['posts', 'postId', 'request.resource.data.owner == /databases/$(database)/documents/users/$(request.auth.uid)'],
   ])('stays quiet on /%s/{%s} when `%s`', (collection, id, condition) => {
     expect(check(`allow create: if ${condition} && ${valid};`, collection, id)).toEqual([]);
+  });
+});
+
+describe('matches that cover every collection', () => {
+  it.each(['request.auth != null', 'request.auth.uid != null || false', 'resource != null', 'request.time > timestamp.value(0)'])(
+    'flags a read of the whole database: `%s`',
+    (condition) => {
+      const findings = audit(`match /{document=**} { allow read: if ${condition}; }`);
+      expect(findings.map((f) => [f.ruleId, f.severity])).toEqual([
+        ['FS-RULE-002', 'critical'],
+        ['FS-RULE-009', 'medium'],
+      ]);
+      expect(findings[1]!.message).toContain('every collection');
+    },
+  );
+
+  it.each(['/{collection}/{id}', '/{collection}/{id}/{sub}/{subId}'])('flags a read of any collection by name: %s', (path) => {
+    expect(ids(audit(`match ${path} { allow get: if request.auth != null; }`))).toEqual(['FS-RULE-009']);
+  });
+
+  it.each(['/databases/{database}/documents/{document=**}', '/databases/{database}/{path=**}', '/{path=**}'])(
+    'knows the whole database when written as one path: %s',
+    (path) => {
+      const { findings } = auditFirestoreRules(`rules_version = '2';
+service cloud.firestore { match ${path} { allow read: if request.auth != null; } }`);
+      expect(ids(findings)).toEqual(['FS-RULE-002', 'FS-RULE-009']);
+    },
+  );
+
+  it('names the weak branch', () => {
+    const [recursive] = audit('match /{document=**} { allow read: if isAdmin() || isSignedIn(); }');
+    expect(recursive).toMatchObject({ ruleId: 'FS-RULE-002' });
+    expect(recursive!.message).toContain('`request.auth != null` is enough on its own');
+  });
+
+  it.each([
+    ['/{document=**}', 'isAdmin()'],
+    ['/{document=**}', 'false'],
+    ['/{userId}/{document=**}', 'isUser(userId)'],
+    ['/{path=**}/comments/{id}', 'isSignedIn()'],
+    ['/articles/{document=**}', 'isSignedIn()'],
+    ['/documents/{id}', 'isSignedIn()'],
+  ])('stays quiet on a read of %s when `%s`', (path, condition) => {
+    expect(audit(`match ${path} { allow read: if ${condition}; }`)).toEqual([]);
   });
 });
 
@@ -416,6 +470,7 @@ describe('ownership read from the incoming document', () => {
     ['write', `resource == null && ${claimed}`],
     ['write', `request.method == 'create' && ${claimed}`],
     ['update', `resource.data.ownerId == null && ${claimed}`],
+    ['update', `exists(/databases/$(database)/documents/users/$(p)/friends/$(request.auth.uid)) && ${valid}`],
     ['update', `resource.data.roles[request.auth.uid] != null && ${valid}`],
     ['update', `resource.data.roles.get(request.auth.uid, 'none') == 'editor' && ${valid}`],
     ['update', `resource.data.get('roles', {}).get(request.auth.uid, null) in ['editor'] && ${valid}`],

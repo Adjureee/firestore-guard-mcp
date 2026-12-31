@@ -547,7 +547,10 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
   for (const m of parsed.matches) {
     const isRecursiveWildcard = m.rawPath.includes('=**');
     const pathSegments = getPathSegments(m.fullPath).map((s) => s.toLowerCase());
-    const isSensitivePath = pathSegments.some((seg) => SENSITIVE_COLLECTIONS.has(seg));
+    // `/{document=**}` and `/{collection}/{id}` name no collection, so they match the sensitive ones too.
+    const inDatabase = m.fullPath.replace(/^\/databases\/[^/]+(?:\/documents)?(?=\/|$)/, '');
+    const coversEverything = inDatabase !== '' && getPathSegments(inDatabase).length === 0;
+    const isSensitivePath = coversEverything || pathSegments.some((seg) => SENSITIVE_COLLECTIONS.has(seg));
 
     let createExpanded: string | null = null;
     let updateExpanded: string | null = null;
@@ -582,6 +585,15 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
 
       // A condition is only as strong as the weakest way to satisfy it.
       const weakWrite = writes ? findWeakWrite(ways, allow.operations, m.fullPath) : undefined;
+
+      // Next to an ownership or role check, a branch that reads the document, as in
+      // `resource.data.public == true`, is a deliberate opening.
+      const identified = Check.IDENTITY | Check.CLAIMED;
+      const hasStrongWay = findWay(ways, Check.IDENTITY, 0) !== undefined || findWay(ways, Check.CLAIMED, 0) !== undefined;
+      const accepted = hasStrongWay ? identified | Check.DATA : identified;
+      const publicRead = findWay(ways, 0, accepted | Check.AUTH);
+      const weakRead = reads && (hasStrongWay || isSensitivePath) ? (publicRead ?? findWay(ways, 0, accepted)) : undefined;
+      const weakest = weakWrite?.way ?? (coversEverything ? weakRead : undefined);
       const via = (way: string | undefined): string =>
         ways.size > 1 && way ? ` The \`||\` branch \`${way}\` is enough on its own.` : '';
 
@@ -602,13 +614,13 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-002: Recursive wildcard with overly permissive access
-      if (isRecursiveWildcard && (unconditional || weakWrite)) {
+      if (isRecursiveWildcard && (unconditional || weakest !== undefined)) {
         findings.push({
           ruleId: 'FS-RULE-002',
           severity: 'critical',
           category: 'rules',
           title: 'Overly permissive recursive wildcard match',
-          message: `Recursive wildcard \`${m.rawPath}\` grants broad ${allow.operations.join(', ')} access across all nested documents and subcollections.${via(weakWrite?.way)}`,
+          message: `Recursive wildcard \`${m.rawPath}\` grants broad ${allow.operations.join(', ')} access across all nested documents and subcollections.${via(weakest)}`,
           recommendation:
             'Replace recursive wildcard grants with explicit per-collection match blocks and keep a catch-all `allow read, write: if false;` if needed.',
           line: allow.line,
@@ -690,22 +702,19 @@ export function auditFirestoreRules(rulesContent: string, filePath?: string): Au
       }
 
       // FS-RULE-009: Sensitive collection read/list exposure. An ownership or role check in another
-      // branch marks the collection as sensitive too, whatever its name. Next to such a check, a branch
-      // that reads the document, as in `resource.data.public == true`, is a deliberate opening.
-      const identified = Check.IDENTITY | Check.CLAIMED;
-      const hasStrongWay = findWay(ways, Check.IDENTITY, 0) !== undefined || findWay(ways, Check.CLAIMED, 0) !== undefined;
-      const accepted = hasStrongWay ? identified | Check.DATA : identified;
-      const publicRead = findWay(ways, 0, accepted | Check.AUTH);
-      const weakRead = hasStrongWay || isSensitivePath ? (publicRead ?? findWay(ways, 0, accepted)) : undefined;
-      if (reads && !unconditional && weakRead !== undefined) {
+      // branch marks the collection as sensitive too, whatever its name.
+      if (!unconditional && weakRead !== undefined) {
+        const place = coversEverything ? `${m.fullPath}, which covers every collection` : m.fullPath;
         findings.push({
           ruleId: 'FS-RULE-009',
           severity: 'medium',
           category: 'rules',
-          title: isSensitivePath
-            ? 'Broad read/list access on sensitive collection'
-            : 'Ownership or role check bypassed on read',
-          message: `${publicRead === undefined ? 'Any authenticated user' : 'Anyone, signed in or not,'} can ${allow.operations.join('/')} documents under ${isSensitivePath ? 'sensitive path ' : ''}${m.fullPath}, risking PII exposure or collection enumeration.${via(weakRead)}`,
+          title: coversEverything
+            ? 'Broad read/list access on every collection'
+            : isSensitivePath
+              ? 'Broad read/list access on sensitive collection'
+              : 'Ownership or role check bypassed on read',
+          message: `${publicRead === undefined ? 'Any authenticated user' : 'Anyone, signed in or not,'} can ${allow.operations.join('/')} documents under ${isSensitivePath && !coversEverything ? 'sensitive path ' : ''}${place}, risking PII exposure or collection enumeration.${via(weakRead)}`,
           recommendation:
             'Restrict reads to the owning user (`request.auth.uid == userId` or `resource.data.uid == request.auth.uid`) or authorized roles, and separate `get` from `list` if needed.',
           line: allow.line,

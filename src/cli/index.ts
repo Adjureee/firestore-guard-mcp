@@ -153,7 +153,9 @@ export async function runCli(argv: string[]): Promise<CliResult> {
 
     const stdout = format(report);
     const exitCode = failOn && exceedsThreshold(report.findings, failOn) ? 1 : 0;
-    return { exitCode, stdout, stderr: '' };
+    // SARIF has no place that people read for notes, so they go to the CI log.
+    const notes = formatRaw === 'sarif' && 'notes' in report ? (report.notes ?? []) : [];
+    return { exitCode, stdout, stderr: notes.map((note) => `Note: ${note}`).join('\n') };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { exitCode: 2, stdout: '', stderr: `Error: ${msg}` };

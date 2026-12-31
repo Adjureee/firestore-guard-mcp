@@ -52,7 +52,7 @@ export const RULE_CATALOG: Record<string, RuleInfo> = {
   'FS-RULE-009': {
     severity: 'medium',
     title: 'Broad read on sensitive collection',
-    description: 'Strangers can read a collection that is sensitive by name or guarded in another || branch.',
+    description: 'Strangers can read a collection that is sensitive by name or guarded in another || branch, or every collection.',
   },
   'FS-RULE-010': {
     severity: 'medium',

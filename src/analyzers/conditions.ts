@@ -99,6 +99,9 @@ const COMMON_CLAIMS = new Set([
   'keys',
   'values',
 ]);
+/** A lookup of the caller's own profile. Users can usually create it themselves. */
+const OWN_PROFILE =
+  /^(?:get|exists)(?:After)?\(\/databases\/[^/]+\/documents\/(?:users?|(?:user_?)?(?:profile|account)s?|customers?)\/\$\(request\.auth\.uid\)\)(?:\.data)?$/i;
 /** Claims every user of some sign-in method has. Only their value tells one user from another. */
 const PERSONAL_CLAIMS = new Set(['email', 'phone_number', 'sub', 'user_id']);
 
@@ -732,9 +735,12 @@ function identify(text: string, test: Test): { proofs: string[][]; tiesNewDocume
   const isIndependent = (side: string): boolean => !MENTIONS_CALLER.test(side) && !/^(?:''|"")$/.test(side);
   const equals: string[] = [];
   const contains: string[] = [];
-  const looksUp: string[][] = findLookups(text)
-    .filter((lookup) => /\$\([^$]*\brequest\.auth\./.test(lookup))
-    .map((lookup) => [lookup, text]);
+  // That the profile exists proves nothing. What it says, such as a role, does.
+  const looksUp: string[][] = OWN_PROFILE.test(subject.replace(/\s+/g, ''))
+    ? []
+    : findLookups(text)
+        .filter((lookup) => /\$\([^$]*\brequest\.auth\./.test(lookup))
+        .map((lookup) => [lookup, text]);
 
   const indexed = /^([\s\S]*[\w)\]])\[\s*request\.auth\.uid\s*\]/.exec(text)?.[1];
   if (indexed && isIndependent(indexed)) looksUp.push([indexed, text]);

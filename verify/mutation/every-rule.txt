@@ -1,36 +1,29 @@
 $ npx vitest run tests/rules-analyzer.test.ts tests/rules-bypass.test.ts tests/rules-properties.test.ts
 mutate every-rule
 files src/analyzers/conditions.ts
-planted 60 of 1407 possible edits (sampled, seed 1, at most 60).
-killed    37 (2 by a timeout). The check failed on a planted defect.
-survived  23. The check passed with the defect in place.
+planted 60 of 1508 possible edits (sampled, seed 2, at most 60).
+killed    44. The check failed on a planted defect.
+survived  16. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     37 of 60 caught of the defects that ran, 61.7%. Without the 2 that only ran out of time: 35 of 60, 58.3%.
+score     44 of 60 caught of the defects that ran, 73.3%.
 
 survivors. Each is a defect the check did not notice.
-  src/analyzers/conditions.ts:48  number: 16 becomes 17
-  src/analyzers/conditions.ts:91  word: 'name' becomes 'firebase'
-  src/analyzers/conditions.ts:103  word: 'user_id' becomes 'auth_time'
-  src/analyzers/conditions.ts:142  condition: end > i becomes true
-  src/analyzers/conditions.ts:142  compare: > becomes >=
-  src/analyzers/conditions.ts:142  word: 'path' becomes 'email_verified'
-  src/analyzers/conditions.ts:157  word: 'string' becomes 'firebase'
-  src/analyzers/conditions.ts:169  logic: || becomes &&
-  src/analyzers/conditions.ts:181  word: 'op' becomes 'auth_time'
+  src/analyzers/conditions.ts:109  word: 'string' becomes 'name'
+  src/analyzers/conditions.ts:139  logic: && becomes ||
+  src/analyzers/conditions.ts:182  word: 'word' becomes 'firebase'
+  src/analyzers/conditions.ts:182  word: 'in' becomes 'name'
   src/analyzers/conditions.ts:182  word: 'in' becomes 'iat'
-  src/analyzers/conditions.ts:207  logic: && becomes ||
+  src/analyzers/conditions.ts:235  word: 'lets' becomes 'auth_time'
+  src/analyzers/conditions.ts:335  number: 0 becomes 1
+  src/analyzers/conditions.ts:368  word: 'constant' becomes 'name'
   src/analyzers/conditions.ts:371  word: 'or' becomes 'firebase'
-  src/analyzers/conditions.ts:371  word: 'or' becomes 'name'
-  src/analyzers/conditions.ts:428  word: 'test' becomes 'name'
-  src/analyzers/conditions.ts:467  compare: === becomes !==
-  src/analyzers/conditions.ts:472  number: 1 becomes 0
-  src/analyzers/conditions.ts:490  word: 'is' becomes 'email_verified'
-  src/analyzers/conditions.ts:490  word: 'is' becomes 'auth_time'
-  src/analyzers/conditions.ts:539  operand: delete && existing.length <= leftText.length
-  src/analyzers/conditions.ts:612  condition: !MENTIONS_CALLER.test(text) becomes false
-  src/analyzers/conditions.ts:721  operand: delete holdsUid(argument!) &&
-  src/analyzers/conditions.ts:759  word: 'in' becomes 'email_verified'
-  src/analyzers/conditions.ts:808  condition: close !== undefined becomes false
+  src/analyzers/conditions.ts:438  arithmetic: + becomes -
+  src/analyzers/conditions.ts:439  word: 'and' becomes 'iat'
+  src/analyzers/conditions.ts:462  condition: inner.kind === 'test' && !inner.compares becomes false
+  src/analyzers/conditions.ts:543  compare: <= becomes <
+  src/analyzers/conditions.ts:581  compare: > becomes >=
+  src/analyzers/conditions.ts:746  compare: === becomes !==
+  src/analyzers/conditions.ts:858  word: 'false' becomes 'picture'
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -40,63 +33,63 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  survived  src/analyzers/conditions.ts:48  number: 16 becomes 17
-  survived  src/analyzers/conditions.ts:91  word: 'name' becomes 'firebase'
-  killed    src/analyzers/conditions.ts:99  word: 'keys' becomes 'auth_time'. exit 1
-  survived  src/analyzers/conditions.ts:103  word: 'user_id' becomes 'auth_time'
-  survived  src/analyzers/conditions.ts:142  condition: end > i becomes true
-  survived  src/analyzers/conditions.ts:142  compare: > becomes >=
-  survived  src/analyzers/conditions.ts:142  word: 'path' becomes 'email_verified'
-  killed    src/analyzers/conditions.ts:149  compare: < becomes <=. timed out after 50 s
-  killed    src/analyzers/conditions.ts:155  word: 'space' becomes 'iat'. exit 1
-  survived  src/analyzers/conditions.ts:157  word: 'string' becomes 'firebase'
-  survived  src/analyzers/conditions.ts:169  logic: || becomes &&
-  survived  src/analyzers/conditions.ts:181  word: 'op' becomes 'auth_time'
+  killed    src/analyzers/conditions.ts:91  word: 'name' becomes 'email_verified'. exit 1
+  killed    src/analyzers/conditions.ts:97  word: 'aud' becomes 'email_verified'. exit 1
+  survived  src/analyzers/conditions.ts:109  word: 'string' becomes 'name'
+  killed    src/analyzers/conditions.ts:139  compare: === becomes !==. exit 1
+  survived  src/analyzers/conditions.ts:139  logic: && becomes ||
+  killed    src/analyzers/conditions.ts:161  word: 'word' becomes 'iat'. exit 1
+  survived  src/analyzers/conditions.ts:182  word: 'word' becomes 'firebase'
+  survived  src/analyzers/conditions.ts:182  word: 'in' becomes 'name'
   survived  src/analyzers/conditions.ts:182  word: 'in' becomes 'iat'
-  killed    src/analyzers/conditions.ts:191  condition: source[i] === quote becomes true. exit 1
-  killed    src/analyzers/conditions.ts:205  compare: === becomes !==. exit 1
-  killed    src/analyzers/conditions.ts:205  logic: || becomes &&. exit 1
-  killed    src/analyzers/conditions.ts:205  compare: === becomes !==. exit 1
-  survived  src/analyzers/conditions.ts:207  logic: && becomes ||
-  killed    src/analyzers/conditions.ts:221  word: 'space' becomes 'picture'. exit 1
-  killed    src/analyzers/conditions.ts:254  condition: body[i] === "'" || body[i] === '"' becomes true. exit 1
-  killed    src/analyzers/conditions.ts:258  condition: body[i] === ';' becomes false. exit 1
-  killed    src/analyzers/conditions.ts:289  number: 0 becomes 1. exit 1
-  killed    src/analyzers/conditions.ts:346  compare: > becomes >=. exit 1
-  killed    src/analyzers/conditions.ts:352  word: 'op' becomes 'iat'. exit 1
-  killed    src/analyzers/conditions.ts:354  arithmetic: + becomes -. timed out after 50 s
+  killed    src/analyzers/conditions.ts:191  condition: source[i] === quote becomes false. exit 1
+  killed    src/analyzers/conditions.ts:191  number: 1 becomes 0. exit 1
+  killed    src/analyzers/conditions.ts:221  word: 'space' becomes 'auth_time'. exit 1
+  survived  src/analyzers/conditions.ts:235  word: 'lets' becomes 'auth_time'
+  killed    src/analyzers/conditions.ts:239  condition: letMatch becomes false. exit 1
+  killed    src/analyzers/conditions.ts:240  number: 1 becomes 0. exit 1
+  killed    src/analyzers/conditions.ts:254  compare: === becomes !==. exit 1
+  killed    src/analyzers/conditions.ts:296  word: 'op' becomes 'email_verified'. exit 1
+  killed    src/analyzers/conditions.ts:298  condition: isName becomes true. exit 1
+  killed    src/analyzers/conditions.ts:300  compare: === becomes !==. exit 1
+  killed    src/analyzers/conditions.ts:312  condition: value !== undefined becomes false. exit 1
+  killed    src/analyzers/conditions.ts:324  compare: < becomes <=. exit 1
+  killed    src/analyzers/conditions.ts:327  condition: arg !== undefined becomes false. exit 1
+  survived  src/analyzers/conditions.ts:335  number: 0 becomes 1
+  survived  src/analyzers/conditions.ts:368  word: 'constant' becomes 'name'
   survived  src/analyzers/conditions.ts:371  word: 'or' becomes 'firebase'
-  survived  src/analyzers/conditions.ts:371  word: 'or' becomes 'name'
-  killed    src/analyzers/conditions.ts:391  word: 'op' becomes 'auth_time'. exit 1
-  killed    src/analyzers/conditions.ts:395  logic: && becomes ||. exit 1
-  killed    src/analyzers/conditions.ts:405  condition: question === -1 becomes false. exit 1
-  killed    src/analyzers/conditions.ts:420  condition: to > from && tokens[to - 1]!.kind === 'space' becomes false. exit 1
-  killed    src/analyzers/conditions.ts:420  arithmetic: - becomes +. exit 1
-  killed    src/analyzers/conditions.ts:421  number: 1 becomes 0. exit 1
-  survived  src/analyzers/conditions.ts:428  word: 'test' becomes 'name'
-  killed    src/analyzers/conditions.ts:436  word: 'or' becomes 'firebase'. exit 1
-  killed    src/analyzers/conditions.ts:445  word: 'or' becomes 'email_verified'. exit 1
-  killed    src/analyzers/conditions.ts:460  word: 'constant' becomes 'iat'. exit 1
-  survived  src/analyzers/conditions.ts:467  compare: === becomes !==
-  survived  src/analyzers/conditions.ts:472  number: 1 becomes 0
-  killed    src/analyzers/conditions.ts:473  word: 'not' becomes 'firebase'. exit 1
-  survived  src/analyzers/conditions.ts:490  word: 'is' becomes 'email_verified'
-  survived  src/analyzers/conditions.ts:490  word: 'is' becomes 'auth_time'
-  killed    src/analyzers/conditions.ts:502  word: 'constant' becomes 'picture'. exit 1
-  killed    src/analyzers/conditions.ts:514  word: 'or' becomes 'name'. exit 1
-  survived  src/analyzers/conditions.ts:539  operand: delete && existing.length <= leftText.length
-  killed    src/analyzers/conditions.ts:551  operand: delete !locked &&. exit 1
-  killed    src/analyzers/conditions.ts:601  condition: expr[end] === ')' becomes true. exit 1
-  survived  src/analyzers/conditions.ts:612  condition: !MENTIONS_CALLER.test(text) becomes false
-  killed    src/analyzers/conditions.ts:636  condition: operator === 'exists' becomes true. exit 1
-  killed    src/analyzers/conditions.ts:710  condition: indexed && isIndependent(indexed) becomes false. exit 1
-  killed    src/analyzers/conditions.ts:721  condition: holdsUid(argument!) && !argument!.includes('|') becomes true. exit 1
-  survived  src/analyzers/conditions.ts:721  operand: delete holdsUid(argument!) &&
-  killed    src/analyzers/conditions.ts:739  number: 0 becomes 1. exit 1
-  killed    src/analyzers/conditions.ts:739  logic: || becomes &&. exit 1
-  killed    src/analyzers/conditions.ts:746  condition: operator === 'exists' becomes true. exit 1
-  killed    src/analyzers/conditions.ts:754  condition: /\brequest\.auth\.token(?:\.keys\(\)|\)*$)/.test(text) becomes true. exit 1
-  survived  src/analyzers/conditions.ts:759  word: 'in' becomes 'email_verified'
-  killed    src/analyzers/conditions.ts:808  condition: close !== undefined becomes true. exit 1
-  survived  src/analyzers/conditions.ts:808  condition: close !== undefined becomes false
-  killed    src/analyzers/conditions.ts:813  word: 'word' becomes 'name'. exit 1
+  killed    src/analyzers/conditions.ts:404  condition: isOp(i, '?') becomes true. exit 1
+  survived  src/analyzers/conditions.ts:438  arithmetic: + becomes -
+  survived  src/analyzers/conditions.ts:439  word: 'and' becomes 'iat'
+  survived  src/analyzers/conditions.ts:462  condition: inner.kind === 'test' && !inner.compares becomes false
+  killed    src/analyzers/conditions.ts:463  word: 'true' becomes 'firebase'. exit 1
+  killed    src/analyzers/conditions.ts:464  word: 'not' becomes 'firebase'. exit 1
+  killed    src/analyzers/conditions.ts:483  compare: > becomes >=. exit 1
+  killed    src/analyzers/conditions.ts:494  word: 'word' becomes 'auth_time'. exit 1
+  killed    src/analyzers/conditions.ts:506  word: 'constant' becomes 'name'. exit 1
+  killed    src/analyzers/conditions.ts:506  word: 'constant' becomes 'auth_time'. exit 1
+  killed    src/analyzers/conditions.ts:508  word: 'test' becomes 'auth_time'. exit 1
+  killed    src/analyzers/conditions.ts:518  word: 'or' becomes 'picture'. exit 1
+  survived  src/analyzers/conditions.ts:543  compare: <= becomes <
+  killed    src/analyzers/conditions.ts:580  compare: === becomes !==. exit 1
+  killed    src/analyzers/conditions.ts:581  condition: operator === '>' becomes true. exit 1
+  survived  src/analyzers/conditions.ts:581  compare: > becomes >=
+  killed    src/analyzers/conditions.ts:635  word: 'in' becomes 'firebase'. exit 1
+  killed    src/analyzers/conditions.ts:666  word: 'exists' becomes 'iat'. exit 1
+  killed    src/analyzers/conditions.ts:666  word: 'resource' becomes 'auth_time'. exit 1
+  killed    src/analyzers/conditions.ts:677  condition: call === 'hasOnly' becomes false. exit 1
+  killed    src/analyzers/conditions.ts:678  word: 'hasAny' becomes 'email_verified'. exit 1
+  killed    src/analyzers/conditions.ts:699  logic: && becomes ||. exit 1
+  killed    src/analyzers/conditions.ts:718  word: 'resource' becomes 'email_verified'. exit 1
+  killed    src/analyzers/conditions.ts:718  word: 'resource' becomes 'name'. exit 1
+  killed    src/analyzers/conditions.ts:729  word: 'is' becomes 'name'. exit 1
+  survived  src/analyzers/conditions.ts:746  compare: === becomes !==
+  killed    src/analyzers/conditions.ts:751  condition: holdsUid(argument!) && !argument!.includes('|') becomes false. exit 1
+  killed    src/analyzers/conditions.ts:793  logic: && becomes ||. exit 1
+  killed    src/analyzers/conditions.ts:841  condition: close !== undefined becomes true. exit 1
+  killed    src/analyzers/conditions.ts:846  word: 'op' becomes 'auth_time'. exit 1
+  killed    src/analyzers/conditions.ts:853  compare: === becomes !==. exit 1
+  survived  src/analyzers/conditions.ts:858  word: 'false' becomes 'picture'
+  killed    src/analyzers/conditions.ts:871  compare: > becomes >=. exit 1
+  killed    src/analyzers/conditions.ts:871  number: 1 becomes 0. exit 1
+  killed    src/analyzers/conditions.ts:871  word: 'space' becomes 'auth_time'. exit 1

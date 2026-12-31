@@ -250,6 +250,53 @@ describe('MCP server limits and listing', () => {
     }
   });
 
+  it('refuses a rules or indexes file that was named but does not exist', async () => {
+    const files = { 'firestore.rules': "rules_version = '2';", 'firestore.indexes.json': '{"indexes":[]}' };
+    const typo = createTempProject(files);
+    const configured = createTempProject({
+      ...files,
+      'firebase.json': JSON.stringify({ firestore: { rules: 'rules/firestore.rules' } }),
+    });
+    for (const args of [['audit', typo, '--rules', 'firestore.rule'], ['audit', typo, '--indexes', 'index.json'], ['audit', configured]]) {
+      const result = await runCli([...args, '--fail-on', 'critical']);
+      expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+      expect(result.stderr).toMatch(/^Error: (Rules|Indexes) file not found: /);
+    }
+    await withClient({}, async (client) => {
+      const result = await client.callTool({
+        name: 'audit_firestore_project',
+        arguments: { projectDir: typo, rulesPath: 'firestore.rule' },
+      });
+      expect(result.isError).toBe(true);
+    });
+  });
+
+  it.each([
+    ['no rules', { 'firestore.indexes.json': '{"indexes":[]}' }, 'No firestore.rules found, so only indexes were audited.'],
+    ['no indexes', { 'firestore.rules': "rules_version = '2';" }, 'No firestore.indexes.json found, so only rules were audited.'],
+    [
+      'two databases',
+      {
+        'firestore.rules': "rules_version = '2';",
+        'firestore.indexes.json': '{"indexes":[]}',
+        'firebase.json': '{"firestore":[{"rules":"firestore.rules"},{"database":"b","rules":"b.rules"}]}',
+      },
+      'firebase.json lists 2 databases. Only the first one was audited.',
+    ],
+    [
+      'a broken firebase.json',
+      { 'firestore.rules': "rules_version = '2';", 'firestore.indexes.json': '{"indexes":[]}', 'firebase.json': '{' },
+      'firebase.json could not be read, so the default file names were used.',
+    ],
+  ])('says what it did not audit: %s', async (_name, files, note) => {
+    const projectDir = createTempProject(files);
+    expect((await runCli(['audit', projectDir])).stdout).toContain(`\nNote: ${note}`);
+    expect(JSON.parse((await runCli(['audit', projectDir, '--json'])).stdout).notes).toEqual([note]);
+    const sarif = await runCli(['audit', projectDir, '--format', 'sarif']);
+    expect(sarif.stderr).toBe(`Note: ${note}`);
+    expect(JSON.parse(sarif.stdout).version).toBe('2.1.0');
+  });
+
   it('shows real output in the README', () => {
     const projectDir = fileURLToPath(new URL('./fixtures/saas-app', import.meta.url));
     const report = publicApi.auditFirestoreProject({ projectDir });
