@@ -63,3 +63,7 @@ ts	id	event	commit	hash	note	result
 2026-12-31T03:16:06Z	page-states-facts	mutate	1b58c34	52a144751d515476	killed 10, survived 2, invalid 0. 12 planted of 157 possible, seed 3. Report in verify/mutation/page-states-facts.txt	killed 10 of 12
 2026-12-31T03:31:57Z	playground-equals-analyzer	mutate	1263163	1bef9cfdd5be7c91	killed 5, survived 3, invalid 0. 8 planted of 961 possible, seed 3. Report in verify/mutation/playground-equals-analyzer.txt	killed 5 of 8
 2026-12-31T03:45:31Z	page-states-facts	run	3fef7ee	80ae5864eea7a1ae	exit 0, 6.4 s	holds
+2026-12-31T04:01:05Z	page-states-facts	run	a0a2a48	df3b0323013f7042	exit 0, 3.6 s	holds
+2026-12-31T04:01:56Z	playground-equals-analyzer	run	a0a2a48	d5b2526db82cca59	exit 0, 74.4 s	holds
+2026-12-31T04:03:17Z	page-states-facts	sync	a0a2a48	df3b0323013f7042	read the diff of site/index.html and site/samples.js since 623fe73: wording, no result before the script runs, a smaller first example, button names. 15 of 15 tests pass	holds
+2026-12-31T04:03:17Z	playground-equals-analyzer	sync	a0a2a48	d5b2526db82cca59	read the diff of site/app.js since 623fe73: no grade for unreadable text or other JSON, the visitor's own text is kept, underlines, indents. 22 of 22 browser checks pass	holds
