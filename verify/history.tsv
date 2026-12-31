@@ -34,3 +34,18 @@ ts	id	event	commit	hash	note	result
 2026-12-31T02:10:47Z	session-limits	run	453383b	611044a3d2c00b97	exit 0, 8.1 s	holds
 2026-12-31T02:10:55Z	every-rule	run	453383b	a91abecb2caf8bcb	exit 0, 21.2 s	holds
 2026-12-31T02:19:15Z	every-rule	mutate	453383b	a91abecb2caf8bcb	killed 44, survived 16, invalid 0. 60 planted of 1508 possible, seed 2. Report in verify/mutation/every-rule.txt	killed 44 of 60
+2026-12-31T02:24:35Z	no-false-pass	run	baf03f8	25de3cad97607064	exit 0, 16.1 s	holds
+2026-12-31T02:24:51Z	helper-equals-inline	run	baf03f8	25de3cad97607064	exit 0, 5.5 s	holds
+2026-12-31T02:24:57Z	exact-suppression	run	baf03f8	25de3cad97607064	exit 0, 6.2 s	holds
+2026-12-31T02:25:03Z	hostile-input-ends	run	baf03f8	25de3cad97607064	exit 0, 10.7 s	holds
+2026-12-31T02:25:14Z	sarif-one-to-one	run	baf03f8	5000598ebffb35db	exit 0, 5.1 s	holds
+2026-12-31T02:25:19Z	session-limits	run	baf03f8	611044a3d2c00b97	exit 0, 7.8 s	holds
+2026-12-31T02:25:26Z	every-rule	run	baf03f8	25de3cad97607064	exit 0, 20.6 s	holds
+2026-12-31T02:26:24Z	no-false-pass	sync	baf03f8	25de3cad97607064	Read the new checksOf, identify and settleClaims: a way is safe only with IDENTITY, or CLAIMED with the field kept. Green on 30800 expressions.	holds
+2026-12-31T02:26:25Z	helper-equals-inline	sync	baf03f8	25de3cad97607064	Read expandCondition: only the operand wrapping of literals changed. Green, now also compares an expanded document path.	holds
+2026-12-31T02:26:26Z	exact-suppression	sync	baf03f8	25de3cad97607064	Suppression code is unchanged; findings around it changed. Green on every line and rule of the sample.	holds
+2026-12-31T02:26:27Z	hostile-input-ends	sync	baf03f8	25de3cad97607064	findLookups is capped, path checks are linear, and combining ways spends the shared budget. Green, plus 1 MB timing runs.	holds
+2026-12-31T02:26:28Z	sarif-one-to-one	sync	baf03f8	5000598ebffb35db	formatSarif is unchanged; formatReport gained notes. Green.	holds
+2026-12-31T02:26:29Z	session-limits	sync	baf03f8	611044a3d2c00b97	The project tool now passes the size limit on. Green with a test for both files.	holds
+2026-12-31T02:26:30Z	every-rule	sync	baf03f8	25de3cad97607064	FS-RULE-002, 004 and 009 cover more; each has new flagged and quiet cases. Green.	holds
+2026-12-31T02:28:43Z	no-false-pass	mutate	baf03f8	25de3cad97607064	killed 14, survived 10, invalid 0. 24 planted of 57 possible, seed 1. Report in verify/mutation/no-false-pass.txt	killed 14 of 24
