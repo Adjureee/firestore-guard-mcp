@@ -88,3 +88,5 @@ ts	id	event	commit	hash	note	result
 2026-12-31T04:18:18Z	playground-equals-analyzer	sync	54382ed	91a66977e3aae281	read the diff of 9512b7f: the page now follows the analyzer's null score. 22 of 22 browser checks pass	holds
 2026-12-31T04:31:48Z	page-states-facts	run	b4962a0	84ac69412b447a8c	exit 0, 3.8 s	holds
 2026-12-31T04:31:52Z	page-states-facts	sync	b4962a0	84ac69412b447a8c	read the diff of site/index.html: the sample SARIF output shows version 2.0.0. 15 of 15 page tests pass	holds
+2026-12-31T05:14:48Z	page-states-facts	run	ddb69a3	8c6d97e97ff076f6	exit 0, 3.6 s	holds
+2026-12-31T05:14:52Z	page-states-facts	sync	ddb69a3	8c6d97e97ff076f6	read the diff of site/index.html: the workflow example runs firestore-guard-mcp@2 from npm instead of building from source. 15 of 15 page tests pass	holds

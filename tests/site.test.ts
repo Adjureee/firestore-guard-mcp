@@ -164,6 +164,9 @@ describe('site/index.html', () => {
   it('offers setup blocks that match the README and the package', () => {
     expect(pre('code-actions')).toBe(readmeBlock('yaml', 'upload-sarif'));
     expect(pre('code-api')).toBe(readmeBlock('ts', 'auditFirestoreProject'));
+    expect(pre('code-json')).toBe(readmeBlock('json', 'mcpServers'));
+    expect(pre('code-source')).toBe(readmeBlock('bash', 'git clone'));
+    expect(readmeBlock('bash', 'claude mcp add')).toBe(pre('code-claude-code'));
     expect(JSON.parse(pre('code-json'))).toEqual({
       mcpServers: { 'firestore-guard': { command: 'npx', args: ['-y', 'firestore-guard-mcp', 'serve'] } },
     });
